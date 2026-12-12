@@ -108,24 +108,80 @@ export class TitipSponsored extends Titip {
     return { price, ...receipt };
   }
 
-  // Verifikasi default sebelum funding: dua tanda tangan, sequence
-  // berurutan, jendela waktu benar, tujuan fase-1 buyer / fase-2 seller.
-  verifyDefaults(defaults, { buyerPublicKey, sellerPublicKey,
-      shipDeadlineUnix, confirmDeadlineUnix }) {
-    const d1 = this.decodeXdr(defaults.phase1Refund.xdr);
-    const d2 = this.decodeXdr(defaults.phase2AutoRelease.xdr);
-    const checks = {
-      phase1TwoSignatures: d1.signatures >= 2,
-      phase2TwoSignatures: d2.signatures >= 2,
-      sequencesConsecutive: BigInt(d2.sequence) === BigInt(d1.sequence) + 1n,
-      phase1Window: Number(d1.timeBounds?.minTime) === shipDeadlineUnix,
-      phase2Window: Number(d2.timeBounds?.minTime) === confirmDeadlineUnix,
-      phase1PaysBuyer: d1.operations[0]?.destination === buyerPublicKey,
-      phase2PaysSeller: d2.operations[0]?.destination === sellerPublicKey,
+  // Verifikasi default sebelum funding — dalam, bukan permukaan:
+  // identitas penanda tangan (hint buyer+arbiter), nominal/asset/fee/
+  // tujuan merge tiap operasi, tidak ada pembayaran ke pihak asing,
+  // sequence + jendela waktu persis.
+  verifyDefaults(defaults, { buyerPublicKey, sellerPublicKey, arbiterPublicKey,
+      amount, asset = Asset.native(), feeBps = 100,
+      shipDeadlineUnix, confirmDeadlineUnix, escrowSequence = null }) {
+    const hint = (pk) => Buffer.from(Keypair.fromPublicKey(pk).signatureHint()).toString("hex");
+    const assetId = asset.isNative() ? "XLM" : `${asset.getCode()}:${asset.getIssuer()}`;
+    const price = fromStroops(toStroops(amount));
+    const fee = arbiterFee(price, feeBps);
+    const check = (xdr, { dest, feeAmount, minTime }) => {
+      const tx = TransactionBuilder.fromXDR(xdr, this.config.networkPassphrase);
+      const d = this.decodeXdr(xdr);
+      const hints = tx.signatures.map((sig) => Buffer.from(sig.hint.value ?? sig.hint).toString("hex"));
+      const pays = d.operations.filter((o) => o.type === "payment");
+      const merge = d.operations.find((o) => o.type === "accountMerge");
+      const net = fromStroops(toStroops(price) - toStroops(feeAmount));
+      return {
+        signedByBuyer: hints.includes(hint(buyerPublicKey)),
+        signedByArbiter: hints.includes(hint(arbiterPublicKey)),
+        mainPaymentExact: pays.some((o) => o.destination === dest &&
+          fromStroops(toStroops(o.amount)) === net && o.asset === assetId),
+        feeExact: toStroops(feeAmount) === 0n
+          ? !pays.some((o) => o.destination === arbiterPublicKey)
+          : pays.some((o) => o.destination === arbiterPublicKey &&
+              fromStroops(toStroops(o.amount)) === feeAmount && o.asset === assetId),
+        noForeignPayment: pays.every((o) =>
+          [dest, arbiterPublicKey].includes(o.destination)),
+        mergeToArbiter: merge?.destination === arbiterPublicKey,
+        windowExact: Number(d.timeBounds?.minTime) === minTime &&
+          Number(d.timeBounds?.maxTime) === minTime + 30 * 86400,
+        sequence: d.sequence,
+      };
     };
-    if (!Object.values(checks).every(Boolean))
+    const c1 = check(defaults.phase1Refund.xdr,
+      { dest: buyerPublicKey, feeAmount: "0", minTime: shipDeadlineUnix });
+    const c2 = check(defaults.phase2AutoRelease.xdr,
+      { dest: sellerPublicKey, feeAmount: fee, minTime: confirmDeadlineUnix });
+    const checks = { phase1: c1, phase2: c2,
+      sequencesConsecutive: BigInt(c2.sequence) === BigInt(c1.sequence) + 1n,
+      ...(escrowSequence !== null
+        ? { sequenceMatchesEscrow: BigInt(c1.sequence) === BigInt(escrowSequence) + 1n }
+        : {}) };
+    const flat = [c1, c2].flatMap(({ sequence, ...rest }) => Object.values(rest));
+    if (!flat.every(Boolean) || !checks.sequencesConsecutive ||
+        checks.sequenceMatchesEscrow === false)
       throw new Error(`default tidak lolos verifikasi: ${JSON.stringify(checks)}`);
     return checks;
+  }
+
+  // Cek escrow on-chain sesaat sebelum funding: race seller+arbiter
+  // (anchor proof / ubah threshold / tambah signer sebelum buyer
+  // mendanai) harus ketahuan di sini, bukan sesudah uang masuk.
+  async verifyEscrowReady({ escrowPublicKey: E, buyerPublicKey,
+      sellerPublicKey, arbiterPublicKey, termsHash }) {
+    const a = await this.server.loadAccount(E);
+    const signers = Object.fromEntries(a.signers.map((x) => [x.key, x.weight]));
+    const checks = {
+      masterOff: (signers[E] ?? 0) === 0,
+      threePartiesWeight1: [buyerPublicKey, sellerPublicKey, arbiterPublicKey]
+        .every((pk) => signers[pk] === 1),
+      noForeignSigner: Object.keys(signers).every((k) =>
+        [E, buyerPublicKey, sellerPublicKey, arbiterPublicKey].includes(k)),
+      thresholds2: a.thresholds.low_threshold === 2 &&
+        a.thresholds.med_threshold === 2 && a.thresholds.high_threshold === 2,
+      termsMatch: Buffer.from(a.data_attr?.["titip:terms"] ?? "", "base64")
+        .toString("utf8") === termsHash.slice(0, 64),
+      noProofYet: !a.data_attr?.["titip:resi"],
+      sponsored: a.num_sponsored >= 9,
+    };
+    if (!Object.values(checks).every(Boolean))
+      throw new Error(`escrow tidak siap didanai: ${JSON.stringify(checks)}`);
+    return { checks, sequence: a.sequence };
   }
 
   // Flow atomik penuh: escrow kosong -> default buyer+arbiter ->
@@ -144,9 +200,14 @@ export class TitipSponsored extends Titip {
       arbiterPublicKey: arbiter.publicKey(), amount: created.price, asset,
       feeBps, shipDeadlineUnix, confirmDeadlineUnix, allSignerPublicKeys,
       signers: [buyer, arbiter] });
+    const ready = await this.verifyEscrowReady({ escrowPublicKey: E,
+      buyerPublicKey: buyer.publicKey(), sellerPublicKey,
+      arbiterPublicKey: arbiter.publicKey(), termsHash: created.termsHash });
     const checks = this.verifyDefaults(defaults, {
       buyerPublicKey: buyer.publicKey(), sellerPublicKey,
-      shipDeadlineUnix, confirmDeadlineUnix });
+      arbiterPublicKey: arbiter.publicKey(), amount: created.price, asset,
+      feeBps, shipDeadlineUnix, confirmDeadlineUnix,
+      escrowSequence: ready.sequence });
     const funding = await this.fundEscrow({ buyer, escrowPublicKey: E,
       amount: created.price, asset });
     return { ...created, funded: true, defaults, defaultChecks: checks,

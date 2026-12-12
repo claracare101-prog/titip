@@ -110,7 +110,7 @@ export class Titip {
       timebounds: { minTime, maxTime },
     });
     for (const op of operations) builder.addOperation(op);
-    const tx = maxTime ? builder.build() : builder.setTimeout(180).build();
+    const tx = maxTime ? builder.build() : builder.setTimeout(86400).build(); // async 3 pihak via chat: jendela sign 24 jam, bukan 180 detik
     for (const kp of signers) tx.sign(kp);
     return tx;
   }
