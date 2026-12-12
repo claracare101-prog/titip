@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Titip — guided demo (no wallet needed)</title>
+<style>
+:root{--kertas:#f6f1e7;--tinta:#26221c;--merah:#b3402a;--hijau:#2e6b4f;--garis:#d8cdb8}
+*{box-sizing:border-box}body{margin:0;background:var(--kertas);color:var(--tinta);
+font:16px/1.55 Georgia,serif}main{max-width:760px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:42px;margin:0;letter-spacing:-1px}h1 span{color:var(--merah)}
+.sub{font-style:italic;color:#5c5546;margin:4px 0 18px}
+.nota{background:#fffdf7;border:1px solid var(--garis);border-radius:4px;
+padding:18px 20px;box-shadow:0 2px 0 var(--garis);margin:16px 0}
+button{font:600 15px Georgia,serif;background:var(--tinta);color:var(--kertas);
+border:0;border-radius:4px;padding:10px 16px;cursor:pointer;margin:10px 8px 0 0}
+button.alt{background:var(--hijau)}button:disabled{opacity:.35;cursor:default}
+.dots{display:flex;gap:6px;margin:14px 0}.dot{width:26px;height:6px;border-radius:3px;
+background:var(--garis)}.dot.on{background:var(--merah)}
+.who{display:inline-block;border:1px solid var(--garis);border-radius:20px;
+padding:1px 12px;font-size:13px;margin:0 4px 8px 0;background:#fff}
+.cheat{border-left:3px solid var(--merah);padding:6px 12px;margin:12px 0;background:#fdf3ef}
+.harga{display:flex;justify-content:space-between;border-bottom:1px dashed var(--garis);padding:6px 0}
+input{width:180px;padding:8px;font:15px ui-monospace,monospace;border:1px solid var(--garis);
+border-radius:4px;background:#fff}small{color:#5c5546}.ok{color:var(--hijau);font-weight:700}
+</style></head><body><main>
+<h1>Titip<span>.</span> guided demo</h1>
+<p class="sub">Seven steps, no wallet, two minutes. This walks one real
+testnet order — a Rp300,000 second-hand phone between strangers, settled
+as 20 testnet USDC — and links every step to the actual transaction.
+Testnet only, no monetary value, no external users claimed yet.</p>
+
+<div class="dots" id="dots"></div>
+<section class="nota" id="card"></section>
+<p><button id="prev">← Back</button><button id="next" class="alt">Next step →</button></p>
+
+<section class="nota"><h2>What would it cost in rupiah?</h2>
+<label>Order price (Rp) <input id="rp" type="number" value="300000" min="0"></label>
+<div id="calc"></div>
+<p><small>Arbiter fee matches the ~1% manual rekber already charge.
+Stellar network fees are fractions of a cent per transaction on testnet;
+mainnet fees vary with congestion. The honest catch is the ramp:
+turning rupiah into Stellar USDC and back through a licensed Indonesian
+exchange costs a spread plus withdrawal fees, which on small orders can
+exceed the arbiter fee — measured numbers and sources in
+<a href="https://github.com/claracare101-prog/titip/blob/master/COSTS-IDR.md">COSTS-IDR.md</a>.
+Until a licensed ramp partner exists, manual rekber wins on QRIS
+convenience; Titip wins on the middleman not being able to run off alone.</small></p>
+</section>
+
+<p><a href="./">Open the live app</a> · <a href="demo.html">Watch the videos</a> ·
+<a href="https://github.com/claracare101-prog/titip">Code + on-chain proof</a> ·
+<a href="https://github.com/claracare101-prog/titip/issues/1">Join the pilot</a></p>
+<script>
+const TX=h=>`https://stellar.expert/explorer/testnet/tx/${h}`;
+const steps=[
+{t:"1. The deal already exists — in chat",who:["buyer","seller","arbiter (group admin)"],
+b:`Buyer and seller agree in the WhatsApp/Telegram/forum group where they
+already trade: a used phone, price, shipping deadline, confirmation
+deadline — and who arbitrates. <b>The buyer picks the arbiter</b>, ideally
+the admin both already know. Seller and arbiter each sign a short message
+binding their chat handle to their Stellar key for this order; that
+binding's hash goes on-chain, so a fake admin with a look-alike handle
+is detectable before any money moves.`,
+c:`Fake arbiter supplied by the seller? Multisig cannot fix that — two
+colluding parties can always move 2-of-3 funds. That is exactly why the
+buyer chooses, and why the handle binding is checked in the real channel,
+never via a link the seller sent.`},
+{t:"2. An empty escrow is born",who:["buyer signs","arbiter co-signs"],
+b:`One transaction creates a per-order account: buyer, seller and arbiter
+as signers, threshold 2-of-3, master key weight 0, terms hash on-chain,
+USDC trustline ready. The arbiter <b>sponsors the account reserve</b>
+(CAP-33), so the buyer locks no 5 XLM deposit — measured buyer lockup
+was 0.00013 XLM of network fee, and the arbiter's sponsorship returns
+to zero when the order closes.
+<br><a href="${TX("43a0bb0cb29f944eb3ef7b871743fef3ecbf2777652d1d3ec8297c922a0f97ff")}">Real tx: empty escrow created ↗</a>`,
+c:`Arbiter tries to take the money now? The account is empty and needs
+2 of 3 signatures for anything. There is nothing to take, alone or not.`},
+{t:"3. Both endings are signed before funding",who:["buyer + arbiter sign"],
+b:`Before the price moves, buyer and arbiter pre-sign <b>both</b> deadline
+outcomes: phase 1 refunds the buyer if the seller never ships; phase 2
+releases to the seller if the buyer goes silent after shipping. The
+buyer's app verifies both against the live account — signers, amounts,
+1% fee split, sequence numbers, time windows. Only a green check unlocks
+the fund button.`,
+c:`Arbiter refuses to sign the defaults? Then the buyer simply never
+funds. Refusal costs the buyer nothing — that ordering is the point.`},
+{t:"4. Buyer funds the price",who:["buyer signs"],
+b:`20 testnet USDC (Circle issuer
+GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5 — check the
+issuer, not just the code "USDC") moves into the escrow. From here,
+nobody — buyer, seller, arbiter, or Titip — can move it alone.
+<br><a href="${TX("f3ad7cae4f41c0efe6f0063cd7d1967234bd0d1954d83588ad4284c20df4faae")}">Real tx: price funded after defaults verified ↗</a>`,
+c:`Buyer wants out immediately? Needs a second signature, or waits for
+the shipping deadline and submits the phase-1 refund. No unilateral exit,
+for anyone.`},
+{t:"5. Seller ships, proof hash anchored",who:["seller + arbiter sign"],
+b:`The seller ships and anchors a SHA-256 hash of the tracking receipt
+through the escrow account itself. Using that sequence number
+<b>voids the phase-1 refund automatically</b> — the refund transaction
+can never be submitted after this. The hash proves the fingerprint was
+recorded at that ledger time; whether the parcel is real stays the
+arbiter's human judgement, as in manual rekber.
+<br><a href="${TX("c5e1ede098c0838295b55ebe834bd68ecd4d9f3d83dfe921cc29399ccc74e36b")}">Real tx: shipment proof anchored ↗</a>`,
+c:`Seller anchors a hash of nothing and ships air? Same risk as manual
+rekber — the arbiter judges the evidence. What changed: the money is not
+sitting in the arbiter's personal account while they judge.`},
+{t:"6a. Happy path: buyer confirms, release",who:["any 2 of 3 sign"],
+b:`Phone arrives, buyer confirms, two signatures release the price:
+19.8 USDC to the seller, 0.2 USDC (1%) to the arbiter, same transaction,
+escrow account merged away, sponsorship back to zero. Nothing left
+stranded.
+<br><a href="${TX("ad43496a5804b7b3982675be5773f02b445586bd8339b6228b66f725ee541034")}">Real tx: release 19.8 / 0.2 ↗</a>`,
+c:`Arbiter demands a bigger cut to co-sign? The 1% split is already in
+the pre-signed phase-2 default — after the confirmation deadline anyone
+can submit it as-is. Extortion has an expiry date.`},
+{t:"6b. Or nobody cooperates — defaults fire",who:["anyone submits"],
+b:`Seller never ships → after the shipping deadline anyone submits the
+pre-signed refund; the network rejects it one second early. Buyer goes
+silent after shipping → anyone submits the phase-2 release. A keeper
+program watches deadlines and submits these unchanged transactions (it
+holds no party keys and cannot alter them); the parties themselves are
+the natural keepers, since each is waiting on their own money.
+Disagreement instead? Arbiter + one party sign a partial split before
+the confirmation deadline.
+<br><a href="${TX("2504e9cfc2787994a0296fabe4d034e99d3675fc5f94c9696416e68bc77acb6a")}">Real tx: phase-2 auto-release after deadline ↗</a>`,
+c:`Everyone offline forever? The default waits inside its validity
+window until someone submits it. It does not execute itself — we say
+that plainly, and the keeper exists for exactly this gap.`},
+{t:"7. Try it for real (testnet, free)",who:["you"],
+b:`The live app runs the same flow with your own Freighter wallet on
+testnet: friendbot funds, testnet USDC from the DEX, signing links per
+party, contents decoded before you sign. Fifteen minutes, three people,
+no real money. We are looking for the first external arbiters — group
+admins who already rekber — to run one order and tell us what confused
+them. <a href="https://github.com/claracare101-prog/titip/issues/1">Pilot call ↗</a>`,
+c:`Honest limits: testnet only, unaudited, not mainnet-ready. Circle as
+USDC issuer keeps asset-level freeze control. Rupiah on/off-ramp needs a
+licensed partner we do not have yet. Zero external users so far — the
+pilot is how that changes, not a claim we make early.`}];
+let i=0;const card=document.getElementById("card"),dots=document.getElementById("dots");
+steps.forEach(()=>{const d=document.createElement("div");d.className="dot";dots.appendChild(d)});
+function show(){const s=steps[i];
+ card.innerHTML=`<h2>${s.t}</h2>`+s.who.map(w=>`<span class="who">${w}</span>`).join("")+
+ `<p>${s.b}</p><div class="cheat"><b>What if someone cheats?</b><br>${s.c}</div>`;
+ [...dots.children].forEach((d,j)=>d.className="dot"+(j<=i?" on":""));
+ document.getElementById("prev").disabled=i===0;
+ document.getElementById("next").disabled=i===steps.length-1;
+ document.getElementById("next").textContent=i===steps.length-2?"Last step →":"Next step →"}
+document.getElementById("prev").onclick=()=>{if(i>0)i--;show()};
+document.getElementById("next").onclick=()=>{if(i<steps.length-1)i++;show()};
+show();
+const rp=document.getElementById("rp"),calc=document.getElementById("calc");
+const fmt=n=>"Rp"+Math.round(n).toLocaleString("id-ID");
+function costs(){const p=Math.max(0,Number(rp.value)||0),fee=p*0.01;
+ calc.innerHTML=
+ `<div class="harga"><span>Manual rekber today (~1% fee, QRIS)</span><b>${fmt(fee)}</b></div>`+
+ `<div class="harga"><span>Titip arbiter fee (1%, automatic split)</span><b>${fmt(fee)}</b></div>`+
+ `<div class="harga"><span>Stellar network fees (whole order)</span><b>&lt; Rp100</b></div>`+
+ `<div class="harga"><span>Rupiah ramp in + out (licensed exchange)</span><b>see COSTS-IDR.md</b></div>`+
+ `<div class="harga"><span>Escrow.com for comparison (2.6%, min $50)</span><b>${fmt(Math.max(p*0.026,50*18387))}+</b></div>`}
+rp.oninput=costs;costs();
+</script></main></body></html>

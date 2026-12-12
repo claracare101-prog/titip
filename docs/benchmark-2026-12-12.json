@@ -1,0 +1,404 @@
+{
+  "meta": {
+    "generatedAt": "2026-12-12T16:56:00.652Z",
+    "network": "stellar-testnet",
+    "horizonUrl": "https://horizon-testnet.stellar.org",
+    "runs": 1,
+    "orderId": "BENCH-MXKNNZVV",
+    "priceUsdc": "20",
+    "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+    "arbiterFeeBps": 100,
+    "shipDeadlineUnix": 1797353737,
+    "confirmDeadlineUnix": 1797612937,
+    "accounts": {
+      "buyer": "GBIPPFMJFBQJJ6Q3BNEOPXKXCPEM7HAWMY4TEU63FE4IWMRRZSSRGDDM",
+      "seller": "GC3VZPK2ZEBQP35LHIJRBTS3YTDUNIJAYWCY3QAFHJ2MVGRJMP3EN333",
+      "arbiter": "GCCQI3J64LP6QYLJB6L3Q555TGZ2PHKUQBI4DRRVTRBWXPKSFYQW73P6",
+      "escrow": "GAFAKNUTC6QM7265DHRKUGYNX2MMXFRN4FEMNZTNGHPM67TQHVDQUQBW"
+    },
+    "baseFeeStroops": 100,
+    "baseReserveStroops": 5000000,
+    "path": "sponsored/atomic: openOrder (create empty sponsored escrow -> pre-signed two-phase defaults verified off-chain -> fund price) -> confirmShipment -> release (closeOut, merge to arbiter)",
+    "caveats": [
+      "n=1 run on testnet; testnet fees sit at the base fee and are not a mainnet quote (mainnet fees depend on surge pricing)",
+      "ledger close is ~5 s; submit->ledger wall-clock mostly reflects position in the ledger cycle",
+      "friendbot funding is testnet-only setup, paid by friendbot, excluded from order totals",
+      "trustlines are one-time per account/asset; an account that already trusts USDC skips that step",
+      "the 1% arbiter fee (0.2 USDC) is a product fee taken from the price, not a network fee"
+    ]
+  },
+  "steps": [
+    {
+      "category": "friendbot",
+      "label": "friendbot fund buyer",
+      "hash": "9613244d884e62873ef857fc3005e964e290ea2ddf56fc41de6950db0c5296e7",
+      "url": "https://stellar.expert/explorer/testnet/tx/9613244d884e62873ef857fc3005e964e290ea2ddf56fc41de6950db0c5296e7",
+      "operations": 1,
+      "feeChargedStroops": 100,
+      "feeChargedXlm": "0.0000100",
+      "feePayer": "friendbot",
+      "ledger": 6214171,
+      "ledgerCloseTime": "2026-12-12T16:55:07Z",
+      "submitStartedAt": "2026-12-12T16:55:01.487Z",
+      "submitToLedgerWallMs": 5613,
+      "successful": true
+    },
+    {
+      "category": "friendbot",
+      "label": "friendbot fund seller",
+      "hash": "6621fb43b512dce5283c227f822997914b7962b81aeb4589f034bb5e1b7b7ffc",
+      "url": "https://stellar.expert/explorer/testnet/tx/6621fb43b512dce5283c227f822997914b7962b81aeb4589f034bb5e1b7b7ffc",
+      "operations": 1,
+      "feeChargedStroops": 100,
+      "feeChargedXlm": "0.0000100",
+      "feePayer": "friendbot",
+      "ledger": 6214172,
+      "ledgerCloseTime": "2026-12-12T16:55:12Z",
+      "submitStartedAt": "2026-12-12T16:55:09.368Z",
+      "submitToLedgerWallMs": 2692,
+      "successful": true
+    },
+    {
+      "category": "friendbot",
+      "label": "friendbot fund arbiter",
+      "hash": "d27cc550ae8e29e808f1d7eac901f14b01bc44d7ed1b1632573fdd3082b08206",
+      "url": "https://stellar.expert/explorer/testnet/tx/d27cc550ae8e29e808f1d7eac901f14b01bc44d7ed1b1632573fdd3082b08206",
+      "operations": 1,
+      "feeChargedStroops": 100,
+      "feeChargedXlm": "0.0000100",
+      "feePayer": "friendbot",
+      "ledger": 6214173,
+      "ledgerCloseTime": "2026-12-12T16:55:17Z",
+      "submitStartedAt": "2026-12-12T16:55:12.161Z",
+      "submitToLedgerWallMs": 5428,
+      "successful": true
+    },
+    {
+      "category": "setup",
+      "label": "USDC trustline (buyer)",
+      "hash": "a55d4c671c72cdaa21a8dd8af05ae527a1800bf12a9773aec32847503276d2dd",
+      "url": "https://stellar.expert/explorer/testnet/tx/a55d4c671c72cdaa21a8dd8af05ae527a1800bf12a9773aec32847503276d2dd",
+      "operations": 1,
+      "feeChargedStroops": 100,
+      "feeChargedXlm": "0.0000100",
+      "feePayer": "buyer",
+      "ledger": 6214174,
+      "ledgerCloseTime": "2026-12-12T16:55:22Z",
+      "submitStartedAt": "2026-12-12T16:55:19.868Z",
+      "submitToLedgerWallMs": 2384,
+      "successful": true
+    },
+    {
+      "category": "setup",
+      "label": "USDC trustline (seller)",
+      "hash": "49633e1f6a17231088ac9faa85440e08760b710af5a73c40944eceab9a809ae1",
+      "url": "https://stellar.expert/explorer/testnet/tx/49633e1f6a17231088ac9faa85440e08760b710af5a73c40944eceab9a809ae1",
+      "operations": 1,
+      "feeChargedStroops": 100,
+      "feeChargedXlm": "0.0000100",
+      "feePayer": "seller",
+      "ledger": 6214175,
+      "ledgerCloseTime": "2026-12-12T16:55:27Z",
+      "submitStartedAt": "2026-12-12T16:55:22.459Z",
+      "submitToLedgerWallMs": 4795,
+      "successful": true
+    },
+    {
+      "category": "setup",
+      "label": "USDC trustline (arbiter)",
+      "hash": "44536fe7f393190d4772cd48fba699e8fefedd75d6d993982d5aa01bb42264de",
+      "url": "https://stellar.expert/explorer/testnet/tx/44536fe7f393190d4772cd48fba699e8fefedd75d6d993982d5aa01bb42264de",
+      "operations": 1,
+      "feeChargedStroops": 100,
+      "feeChargedXlm": "0.0000100",
+      "feePayer": "arbiter",
+      "ledger": 6214176,
+      "ledgerCloseTime": "2026-12-12T16:55:32Z",
+      "submitStartedAt": "2026-12-12T16:55:27.468Z",
+      "submitToLedgerWallMs": 4380,
+      "successful": true
+    },
+    {
+      "category": "setup",
+      "label": "buyer buys 20 USDC (DEX path payment)",
+      "hash": "4f9e4835ff2db80de6e689b12dd7d581955c0071647c2dd5f09e0f6d8f35ba8e",
+      "url": "https://stellar.expert/explorer/testnet/tx/4f9e4835ff2db80de6e689b12dd7d581955c0071647c2dd5f09e0f6d8f35ba8e",
+      "operations": 1,
+      "feeChargedStroops": 100,
+      "feeChargedXlm": "0.0000100",
+      "feePayer": "buyer",
+      "ledger": 6214177,
+      "ledgerCloseTime": "2026-12-12T16:55:37Z",
+      "submitStartedAt": "2026-12-12T16:55:32.085Z",
+      "submitToLedgerWallMs": 5098,
+      "successful": true
+    },
+    {
+      "category": "order",
+      "label": "create sponsored escrow (empty, 2-of-3)",
+      "hash": "7b7be19cd8092fd6a0eca29a7d2a882052348f63093b236d2ed81f3cb2d46775",
+      "url": "https://stellar.expert/explorer/testnet/tx/7b7be19cd8092fd6a0eca29a7d2a882052348f63093b236d2ed81f3cb2d46775",
+      "operations": 12,
+      "feeChargedStroops": 1200,
+      "feeChargedXlm": "0.0001200",
+      "feePayer": "buyer",
+      "ledger": 6214178,
+      "ledgerCloseTime": "2026-12-12T16:55:42Z",
+      "submitStartedAt": "2026-12-12T16:55:37.881Z",
+      "submitToLedgerWallMs": 3982,
+      "successful": true
+    },
+    {
+      "category": "order",
+      "label": "fund price into escrow (atomic last step)",
+      "hash": "f70a82504b70bb404bef55f45f4ddea3049807bea314638b15a1d3845801812b",
+      "url": "https://stellar.expert/explorer/testnet/tx/f70a82504b70bb404bef55f45f4ddea3049807bea314638b15a1d3845801812b",
+      "operations": 1,
+      "feeChargedStroops": 100,
+      "feeChargedXlm": "0.0000100",
+      "feePayer": "buyer",
+      "ledger": 6214179,
+      "ledgerCloseTime": "2026-12-12T16:55:47Z",
+      "submitStartedAt": "2026-12-12T16:55:42.669Z",
+      "submitToLedgerWallMs": 4583,
+      "successful": true
+    },
+    {
+      "category": "order",
+      "label": "confirm shipment (proof hash, sponsored)",
+      "hash": "16dbc9bdd1d760ebcc46863b78aab79ee2a8999eae130855f556609e11f53d4a",
+      "url": "https://stellar.expert/explorer/testnet/tx/16dbc9bdd1d760ebcc46863b78aab79ee2a8999eae130855f556609e11f53d4a",
+      "operations": 3,
+      "feeChargedStroops": 300,
+      "feeChargedXlm": "0.0000300",
+      "feePayer": "escrow",
+      "ledger": 6214180,
+      "ledgerCloseTime": "2026-12-12T16:55:52Z",
+      "submitStartedAt": "2026-12-12T16:55:47.860Z",
+      "submitToLedgerWallMs": 3991,
+      "successful": true
+    },
+    {
+      "category": "order",
+      "label": "release to seller + close escrow (merge)",
+      "hash": "b6eff60411e4d21136a00061ed437afecf5619cff9140c43fb42ad49fbe8afa8",
+      "url": "https://stellar.expert/explorer/testnet/tx/b6eff60411e4d21136a00061ed437afecf5619cff9140c43fb42ad49fbe8afa8",
+      "operations": 12,
+      "feeChargedStroops": 1200,
+      "feeChargedXlm": "0.0001200",
+      "feePayer": "escrow",
+      "ledger": 6214181,
+      "ledgerCloseTime": "2026-12-12T16:55:57Z",
+      "submitStartedAt": "2026-12-12T16:55:52.761Z",
+      "submitToLedgerWallMs": 4042,
+      "successful": true
+    }
+  ],
+  "totals": {
+    "friendbot": {
+      "transactions": 3,
+      "operations": 3,
+      "feeStroops": 300,
+      "submitToLedgerWallMs": 13733,
+      "feeXlm": "0.0000300"
+    },
+    "setup": {
+      "transactions": 4,
+      "operations": 4,
+      "feeStroops": 400,
+      "submitToLedgerWallMs": 16657,
+      "feeXlm": "0.0000400"
+    },
+    "order": {
+      "transactions": 4,
+      "operations": 28,
+      "feeStroops": 2800,
+      "submitToLedgerWallMs": 16598,
+      "feeXlm": "0.0002800"
+    },
+    "all": {
+      "transactions": 11,
+      "operations": 35,
+      "feeStroops": 3500,
+      "submitToLedgerWallMs": 46988,
+      "feeXlm": "0.0003500"
+    }
+  },
+  "lockup": {
+    "baseReserveStroops": 5000000,
+    "baseReserveXlm": "0.5000000",
+    "buyer": {
+      "sponsoringBefore": 0,
+      "sponsoringAfterFunding": 0,
+      "sponsoringAfterRelease": 0,
+      "reserveLockupXlm": "0.0000000",
+      "note": "buyer locks the price (20 USDC) and pays the create+fund network fees; buyer sponsors zero escrow reserves"
+    },
+    "arbiter": {
+      "sponsoringBefore": 0,
+      "sponsoringAfterFunding": 9,
+      "sponsoringAfterProof": 10,
+      "sponsoringAfterRelease": 0,
+      "sponsoredReserveLockupXlmAfterFunding": "4.5000000",
+      "sponsoredReserveLockupXlmAfterProof": "5.0000000",
+      "feeBufferXlmInEscrowAfterFunding": "0.1000000",
+      "note": "sponsored reserves are locked, not spent: they return to the arbiter when the escrow closes; the 0.1 XLM fee buffer merges back minus escrow-paid network fees (proof + release)"
+    },
+    "escrowSponsoredEntriesAfterFunding": 9,
+    "escrowSponsoredEntriesAfterProof": 10,
+    "escrowExistsAfterRelease": false
+  },
+  "snapshots": [
+    {
+      "label": "beforeOrder",
+      "at": "2026-12-12T16:55:37.348Z",
+      "buyer": {
+        "exists": true,
+        "nativeXlm": "9991.6224121",
+        "usdc": "20.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "seller": {
+        "exists": true,
+        "nativeXlm": "9999.9999900",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "arbiter": {
+        "exists": true,
+        "nativeXlm": "9999.9999900",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      }
+    },
+    {
+      "label": "afterFunding",
+      "at": "2026-12-12T16:55:47.353Z",
+      "buyer": {
+        "exists": true,
+        "nativeXlm": "9991.6222821",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "seller": {
+        "exists": true,
+        "nativeXlm": "9999.9999900",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "arbiter": {
+        "exists": true,
+        "nativeXlm": "9999.8999900",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 9,
+        "numSponsored": 0
+      },
+      "escrow": {
+        "exists": true,
+        "nativeXlm": "0.1000000",
+        "usdc": "20.0000000",
+        "subentryCount": 7,
+        "numSponsoring": 0,
+        "numSponsored": 9
+      }
+    },
+    {
+      "label": "afterProof",
+      "at": "2026-12-12T16:55:51.949Z",
+      "buyer": {
+        "exists": true,
+        "nativeXlm": "9991.6222821",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "seller": {
+        "exists": true,
+        "nativeXlm": "9999.9999900",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "arbiter": {
+        "exists": true,
+        "nativeXlm": "9999.8999900",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 10,
+        "numSponsored": 0
+      },
+      "escrow": {
+        "exists": true,
+        "nativeXlm": "0.0999700",
+        "usdc": "20.0000000",
+        "subentryCount": 8,
+        "numSponsoring": 0,
+        "numSponsored": 10
+      }
+    },
+    {
+      "label": "afterRelease",
+      "at": "2026-12-12T16:55:56.951Z",
+      "buyer": {
+        "exists": true,
+        "nativeXlm": "9991.6222821",
+        "usdc": "0.0000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "seller": {
+        "exists": true,
+        "nativeXlm": "9999.9999900",
+        "usdc": "19.8000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "arbiter": {
+        "exists": true,
+        "nativeXlm": "9999.9998400",
+        "usdc": "0.2000000",
+        "subentryCount": 1,
+        "numSponsoring": 0,
+        "numSponsored": 0
+      },
+      "escrow": {
+        "exists": false
+      }
+    }
+  ],
+  "timing": {
+    "openOrderWallMs": 9664,
+    "releaseWallMs": 4595,
+    "lockToReleaseLedgerSec": 10,
+    "lockToReleaseWallMs": 14134,
+    "totalBenchmarkWallMs": 59169,
+    "note": "lock = funding tx ledger close; release = release tx ledger close (Horizon created_at, 1 s resolution). Wall variant runs from funding submit start to release submit return and includes the proof step and snapshot reads in between, so it is an upper bound on user-perceived time."
+  },
+  "defaults": {
+    "phase1RefundSequence": "26689691281522689",
+    "phase2AutoReleaseSequence": "26689691281522690",
+    "note": "pre-signed buyer+arbiter before funding; building/verifying them is off-chain (0 transactions, 0 network fee) inside openOrderWallMs"
+  },
+  "checks": {
+    "sellerReceived198Usdc": true,
+    "arbiterReceived02Usdc": true,
+    "sponsoringBackToZero": true,
+    "escrowClosed": true,
+    "allTxSuccessful": true
+  }
+}
