@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Titip — rekber tanpa perantara pegang uang</title>
 <style>
@@ -22,11 +22,7 @@ background:#fff;border:1px solid var(--garis);padding:12px;border-radius:4px}
 small{color:#5c5546}.ok{color:var(--hijau);font-weight:700}.err{color:var(--merah);font-weight:700}
 </style></head><body><main>
 <h1>Titip<span>.</span></h1>
-<p class="sub">Rekber jual-beli online, tapi perantaranya tidak pernah memegang
-uangnya. Dana terkunci 2-dari-3 di Stellar — buyer, seller, arbiter.
-Cadangan akun escrow disponsori arbiter, jadi buyer hanya membayar harga
-barang. Tidak ada server, tidak ada yang memegang kunci siapa pun:
-tiap pihak tanda tangan dari wallet Freighter sendiri.</p>
+<p class="sub">Indonesian rekber escrow where the middleman never holds the money alone: funds lock 2-of-3 on Stellar testnet (buyer, seller, arbiter; any two colluding can still move funds, so the buyer must choose the arbiter), the arbiter sponsors the account reserve so the buyer pays the price plus a small network fee, both deadline defaults are pre-signed before funding and must be submitted by someone after their deadline, and every party signs from their own Freighter wallet. Pilot asset: testnet USDC, issuer GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5 — no monetary value.</p>
 
 <p><button id="lang">EN / ID</button></p>
 <section class="nota"><h2>1. Wallet kamu</h2>
@@ -35,7 +31,9 @@ tiap pihak tanda tangan dari wallet Freighter sendiri.</p>
 <button id="trust">2) Trustline USDC</button>
 <button id="buyUsdc">3) Beli 20 USDC testnet (DEX)</button>
 <pre id="wallet">Belum terhubung. Butuh ekstensi Freighter, jaringan testnet,
-akun terdanai friendbot + trustline USDC Circle testnet.</pre></section>
+akun terdanai friendbot + trustline USDC testnet (issuer
+GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5). Jangan pernah masukkan secret key
+di halaman ini; jangan kirim dana mainnet untuk pilot.</pre></section>
 
 <section class="nota"><h2>2. Buat order (buyer)</h2>
 <label>Alamat seller (G…)<input id="seller"></label>
@@ -59,7 +57,7 @@ Atau tempel XDR apa pun di panel 3.</small></p>
 <button id="submit" class="bahaya">Kirim ke testnet</button>
 <button id="nextLink">Buat link sign pihak berikutnya</button>
 <pre id="xdrOut">Selalu periksa isi sebelum tanda tangan. Halaman ini
-tidak pernah melihat kunci siapa pun.</pre></section>
+tidak meminta secret key; tanda tangan terjadi di Freighter.</pre></section>
 
 <section class="nota"><h2>4. Order berjalan</h2>
 <label>Alamat escrow (G…)<input id="escrow"></label>
@@ -78,16 +76,18 @@ tidak pernah melihat kunci siapa pun.</pre></section>
 <label>Default fase-1 lengkap (buyer+arbiter) — wajib sebelum danai<textarea id="def1" rows="3"></textarea></label>
 <label>Default fase-2 lengkap (buyer+arbiter) — wajib sebelum danai<textarea id="def2" rows="3"></textarea></label>
 <pre id="runOut">Default fase-1: seller tidak kirim sampai deadline →
-refund ke buyer, siapa pun bisa submit. Fase-2: buyer diam sesudah
-kirim → auto-release ke seller. Keduanya ditandatangani buyer+arbiter
-saat dana dikunci.</pre></section>
+refund ke buyer bisa di-submit siapa pun sesudah deadline. Fase-2:
+buyer diam sesudah kirim → rilis ke seller bisa di-submit siapa pun
+sesudah deadline konfirmasi. Keduanya ditandatangani buyer+arbiter
+sebelum buyer mendanai, dan tidak mengeksekusi dirinya sendiri —
+seseorang harus men-submit-nya dalam jendela validitas.</pre></section>
 
 <section class="nota"><h2>Kenapa ini beda dari rekber manual</h2>
-<div class="harga"><span>Perantara kabur bawa uang</span><b>mustahil sendirian — 2-dari-3</b></div>
+<div class="harga"><span>Perantara kabur bawa uang</span><b>tidak bisa sendirian — 2-dari-3 (kolusi 2 pihak tetap bisa)</b></div>
 <div class="harga"><span>Buyer kunci cadangan 5 XLM</span><b>tidak — disponsori arbiter</b></div>
 <div class="harga"><span>Fee rekber</span><b>1%, terpotong otomatis saat rilis</b></div>
-<div class="harga"><span>Seller tidak kirim / buyer diam</span><b>default pre-signed jalan sendiri</b></div>
-<div class="harga"><span>Bukti kirim</span><b>hash bertimestamp on-chain</b></div>
+<div class="harga"><span>Seller tidak kirim / buyer diam</span><b>default pre-signed bisa di-submit siapa pun sesudah deadline</b></div>
+<div class="harga"><span>Bukti kirim</span><b>hash tercatat on-chain (bukan bukti barang benar dikirim)</b></div>
 <p><small>Testnet. Arbiter tetap dipercaya soal penilaian sengketa,
 tidak lagi soal memegang uang. Buyer wajib memilih arbiter sendiri —
 jangan terima arbiter pilihan seller (kolusi 2 pihak tidak
@@ -116,10 +116,10 @@ function signLink(role,action,xdr){return location.origin+location.pathname+
 const out=(id,t)=>{$(id).textContent=t};
 async function freighter(){const a=window.freighterApi||window.freighter;
   if(!a)throw new Error("Freighter tidak terdeteksi — pasang ekstensi, muat ulang.");return a}
-let en=false;$("lang").onclick=()=>{en=!en;
+let en=true;$("lang").onclick=()=>{en=!en;
   document.querySelector(".sub").textContent=en?
-   "Indonesian rekber escrow where the middleman never holds the money: funds lock 2-of-3 on Stellar (buyer, seller, arbiter), the arbiter sponsors the account reserve so the buyer pays only the price, both deadline defaults are pre-signed before funding, and every party signs from their own Freighter wallet. Testnet.":
-   "Rekber jual-beli online, tapi perantaranya tidak pernah memegang uangnya. Dana terkunci 2-dari-3 di Stellar — buyer, seller, arbiter. Cadangan akun escrow disponsori arbiter, jadi buyer hanya membayar harga barang. Tidak ada server, tidak ada yang memegang kunci siapa pun: tiap pihak tanda tangan dari wallet Freighter sendiri."};
+   "Indonesian rekber escrow where the middleman never holds the money alone: funds lock 2-of-3 on Stellar testnet (buyer, seller, arbiter; any two colluding can still move funds, so the buyer must choose the arbiter), the arbiter sponsors the account reserve so the buyer pays the price plus a small network fee, both deadline defaults are pre-signed before funding and must be submitted by someone after their deadline, and every party signs from their own Freighter wallet. Testnet USDC has no monetary value.":
+   "Rekber jual-beli online, tapi perantaranya tidak memegang uangnya sendirian. Dana terkunci 2-dari-3 di Stellar testnet — buyer, seller, arbiter; kolusi dua pihak tetap bisa, buyer wajib memilih arbiter sendiri. Cadangan akun escrow disponsori arbiter, jadi buyer membayar harga plus fee jaringan kecil. Halaman statis ini tidak menerima secret key: tiap pihak tanda tangan dari wallet Freighter sendiri. USDC testnet tidak bernilai uang nyata."};
 $("connect").onclick=async()=>{try{const api=await freighter();
   const r=api.requestAccess?await api.requestAccess():await api.getAddress();
   me=r.address||r;let net="";

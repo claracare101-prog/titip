@@ -11,10 +11,12 @@ pre{white-space:pre-wrap;word-break:break-all;font:13px ui-monospace,monospace;
 background:#fffdf7;border:1px solid #d8cdb8;padding:12px}</style></head>
 <body><main>
 <h1>Tanda tangan sendiri.</h1>
-<p>Di produk asli tidak ada server yang memegang kunci. Tiap pihak —
-buyer, seller, arbiter — menerima XDR transaksi, <b>memeriksa isinya
-dulu</b>, lalu tanda tangan dari wallet sendiri (Freighter, testnet).
-Halaman ini tidak pernah melihat kunci siapa pun.</p>
+<p>Tiap pihak — buyer, seller, arbiter — menerima XDR transaksi,
+<b>memeriksa isinya dulu</b>, lalu tanda tangan dari wallet sendiri
+(Freighter, testnet). Halaman ini tidak meminta atau menerima secret
+key peserta; tanda tangan terjadi di ekstensi Freighter. Tetap
+periksa isi XDR sebelum sign — halaman statis mana pun harus
+dipercaya/diperiksa seperti web app lain.</p>
 <p><button id="hubung">Hubungkan Freighter</button></p>
 <pre id="wallet">Wallet belum terhubung.</pre>
 <label>Alamat signer yang diharapkan (opsional, untuk cek salah akun)

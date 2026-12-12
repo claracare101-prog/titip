@@ -1,0 +1,388 @@
+{
+  "network": "Stellar testnet",
+  "started": "2026-12-12T16:26:47.552Z",
+  "steps": [
+    {
+      "step": "sponsored_create_escrow",
+      "hash": "10cef1f72d61f00f41664e2e39ce4d3da8825325a2db7987686e22bd9b4a48e3",
+      "ledger": 6213835,
+      "url": "https://stellar.expert/explorer/testnet/tx/10cef1f72d61f00f41664e2e39ce4d3da8825325a2db7987686e22bd9b4a48e3",
+      "note": "Arbiter sponsors escrow reserves (CAP-33); buyer/seller/arbiter signers weight 1, thresholds 2, master weight 0"
+    },
+    {
+      "step": "buyer_locks_20_xlm",
+      "hash": "5ed2e1b431ce9a41023b0aa6906bdde34bf7ed8d486f71f820936a22b14b0b08",
+      "ledger": 6213836,
+      "url": "https://stellar.expert/explorer/testnet/tx/5ed2e1b431ce9a41023b0aa6906bdde34bf7ed8d486f71f820936a22b14b0b08"
+    },
+    {
+      "step": "shipment_proof_anchored",
+      "hash": "88ae5b1a229a7c4083a80efc557c1584eed365bc9a00c6c1a25f07acc000dba2",
+      "ledger": 6213837,
+      "url": "https://stellar.expert/explorer/testnet/tx/88ae5b1a229a7c4083a80efc557c1584eed365bc9a00c6c1a25f07acc000dba2",
+      "innerHash": "c502d5f58fbafee7ed5b4db6637f4bf35c0fe5de29796fede2689e1c99d43d2a",
+      "digest": "06c525a731ff6cc4116f263463e38f6c5ed44d7af1df0f8e529eb61488b0102b",
+      "proofText": "ORDER-3WALLET-001 shipped, courier receipt + parcel photo"
+    },
+    {
+      "step": "release_19.8_seller_0.2_arbiter_close",
+      "hash": "fa87645b5fa4c580772e7bc2bb91ef6fd59c6f456750479b57c58d05f39a3a52",
+      "ledger": 6213838,
+      "url": "https://stellar.expert/explorer/testnet/tx/fa87645b5fa4c580772e7bc2bb91ef6fd59c6f456750479b57c58d05f39a3a52",
+      "innerHash": "8922059b3f9253380dbed897a1aae64ef15d6c89f086cb4d64358a1720d065fd"
+    }
+  ],
+  "wallets": {
+    "buyer": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+    "seller": "GCTAJYZLXFC4ZUL7MIWJQJIKLBBQNTE6EB2RNOZOPA7L2RB3QOFKGUBY",
+    "arbiter": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+    "escrow": "GBNFLV6UTI6DLDN7JYSS6QE3MMKMSOG5AWVRMDYW3OP44JH3IG5FHUN6"
+  },
+  "before": {
+    "buyer": {
+      "xlm": "10000.0000000",
+      "seq": "26688205222838272",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "seller": {
+      "xlm": "10000.0000000",
+      "seq": "26688209517805568",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GCTAJYZLXFC4ZUL7MIWJQJIKLBBQNTE6EB2RNOZOPA7L2RB3QOFKGUBY",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "arbiter": {
+      "xlm": "10000.0000000",
+      "seq": "26688213812772864",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    }
+  },
+  "afterCreate": {
+    "escrow": {
+      "xlm": "0.0000000",
+      "seq": "26688218107740160",
+      "num_sponsoring": 0,
+      "num_sponsored": 5,
+      "signers": [
+        {
+          "key": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+          "weight": 1
+        },
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        },
+        {
+          "key": "GCTAJYZLXFC4ZUL7MIWJQJIKLBBQNTE6EB2RNOZOPA7L2RB3QOFKGUBY",
+          "weight": 1
+        },
+        {
+          "key": "GBNFLV6UTI6DLDN7JYSS6QE3MMKMSOG5AWVRMDYW3OP44JH3IG5FHUN6",
+          "weight": 0
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 2,
+        "med_threshold": 2,
+        "high_threshold": 2
+      }
+    },
+    "arbiter": {
+      "xlm": "9999.9999300",
+      "seq": "26688213812772865",
+      "num_sponsoring": 5,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "buyer": {
+      "xlm": "10000.0000000",
+      "seq": "26688205222838272",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    }
+  },
+  "afterLock": {
+    "escrow": {
+      "xlm": "20.0000000",
+      "seq": "26688218107740160",
+      "num_sponsoring": 0,
+      "num_sponsored": 5,
+      "signers": [
+        {
+          "key": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+          "weight": 1
+        },
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        },
+        {
+          "key": "GCTAJYZLXFC4ZUL7MIWJQJIKLBBQNTE6EB2RNOZOPA7L2RB3QOFKGUBY",
+          "weight": 1
+        },
+        {
+          "key": "GBNFLV6UTI6DLDN7JYSS6QE3MMKMSOG5AWVRMDYW3OP44JH3IG5FHUN6",
+          "weight": 0
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 2,
+        "med_threshold": 2,
+        "high_threshold": 2
+      }
+    },
+    "buyer": {
+      "xlm": "9979.9999900",
+      "seq": "26688205222838273",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    }
+  },
+  "autoRelease": {
+    "presigned": true,
+    "sequence": "26688218107740162",
+    "minTime": 1797096432,
+    "minTimeIso": "2026-12-12T17:27:12.000Z",
+    "signers": "buyer+arbiter",
+    "signatures": 2,
+    "txHash": "744d78cc490dcaeef9a8dd5894842eaacdbee1cc08b6fbd95a7e685e5b4fa164",
+    "note": "Pre-signed before shipment; network rejects before deadline; manual release on same sequence voids it"
+  },
+  "afterProof": {
+    "escrow": {
+      "xlm": "20.0000000",
+      "seq": "26688218107740161",
+      "num_sponsoring": 0,
+      "num_sponsored": 7,
+      "signers": [
+        {
+          "key": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+          "weight": 1
+        },
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        },
+        {
+          "key": "GCTAJYZLXFC4ZUL7MIWJQJIKLBBQNTE6EB2RNOZOPA7L2RB3QOFKGUBY",
+          "weight": 1
+        },
+        {
+          "key": "GBNFLV6UTI6DLDN7JYSS6QE3MMKMSOG5AWVRMDYW3OP44JH3IG5FHUN6",
+          "weight": 0
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 2,
+        "med_threshold": 2,
+        "high_threshold": 2
+      }
+    }
+  },
+  "beforeRelease": {
+    "buyer": {
+      "xlm": "9979.9999900",
+      "seq": "26688205222838273",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "seller": {
+      "xlm": "9999.9999500",
+      "seq": "26688209517805568",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GCTAJYZLXFC4ZUL7MIWJQJIKLBBQNTE6EB2RNOZOPA7L2RB3QOFKGUBY",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "arbiter": {
+      "xlm": "9999.9999300",
+      "seq": "26688213812772865",
+      "num_sponsoring": 7,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "escrow": {
+      "xlm": "20.0000000",
+      "seq": "26688218107740161",
+      "num_sponsoring": 0,
+      "num_sponsored": 7,
+      "signers": [
+        {
+          "key": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+          "weight": 1
+        },
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        },
+        {
+          "key": "GCTAJYZLXFC4ZUL7MIWJQJIKLBBQNTE6EB2RNOZOPA7L2RB3QOFKGUBY",
+          "weight": 1
+        },
+        {
+          "key": "GBNFLV6UTI6DLDN7JYSS6QE3MMKMSOG5AWVRMDYW3OP44JH3IG5FHUN6",
+          "weight": 0
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 2,
+        "med_threshold": 2,
+        "high_threshold": 2
+      }
+    }
+  },
+  "after": {
+    "buyer": {
+      "xlm": "9979.9999000",
+      "seq": "26688205222838273",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GBQJ5X2U7DGXF6WVE5UKOGUWFCDMVC3MY4BX7PMBNTJPBS55TYSLEP3F",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "seller": {
+      "xlm": "10019.7999500",
+      "seq": "26688209517805568",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GCTAJYZLXFC4ZUL7MIWJQJIKLBBQNTE6EB2RNOZOPA7L2RB3QOFKGUBY",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "arbiter": {
+      "xlm": "10000.1999300",
+      "seq": "26688213812772865",
+      "num_sponsoring": 0,
+      "num_sponsored": 0,
+      "signers": [
+        {
+          "key": "GA4ZEJZYGDR7XFEF4JDJBFIZLAX76QM4JB5IXBQJMEZNKY3UDGQSMF4O",
+          "weight": 1
+        }
+      ],
+      "thresholds": {
+        "low_threshold": 0,
+        "med_threshold": 0,
+        "high_threshold": 0
+      }
+    },
+    "escrow": {
+      "xlm": null,
+      "missing": true
+    }
+  },
+  "finished": "2026-12-12T16:27:22.645Z"
+}

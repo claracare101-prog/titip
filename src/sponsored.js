@@ -2,14 +2,16 @@
 //
 // Masalah v1: buyer ikut mengunci ~5 XLM cadangan minimum akun escrow
 // di luar harga. Di sini arbiter (rekber, penerima fee 1%) mensponsori
-// cadangan itu; buyer hanya membayar harga. Cadangan kembali otomatis
-// ke arbiter saat escrow ditutup, dan arbiter palsu harus mengunci
-// XLM-nya sendiri di tiap order (skin in the game).
+// cadangan itu; buyer membayar harga plus fee jaringan kecil.
+// Cadangan kembali ke arbiter saat escrow ditutup dan tidak bisa
+// disita sebagai hukuman — sponsoring bukan jaminan anti-scam dan
+// tidak menghentikan kolusi seller+arbiter palsu.
 //
 // Flow atomik (openOrder): escrow dibuat KOSONG dulu -> dua default
 // pre-signed buyer+arbiter dibangun+diverifikasi -> BARU buyer
 // mendanai harga. Kalau arbiter menolak menandatangani default,
-// buyer belum mengeluarkan uang sepeser pun. Funding adalah langkah
+// buyer belum mendanai harga (fee jaringan tx buat-escrow mungkin
+// sudah terbayar). Funding adalah langkah
 // terakhir yang hanya jalan sesudah default ada di tangan buyer.
 import {
   Asset, Keypair, Operation, TransactionBuilder,

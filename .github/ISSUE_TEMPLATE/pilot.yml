@@ -1,8 +1,17 @@
 name: Pilot Titip
-description: Daftar pilot testnet sebagai buyer, seller, atau arbiter/rekber
+description: Daftar pilot testnet sebagai buyer, seller, atau arbiter/rekber (gratis, tanpa dana nyata)
 title: "Pilot Titip: "
 labels: [pilot]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Pilot ini di **Stellar testnet**: XLM friendbot + USDC testnet
+        (issuer `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`)
+        tidak bernilai uang nyata. Jangan tulis data pribadi (nomor HP,
+        alamat rumah), seed phrase, atau secret key di issue ini — yang
+        dibutuhkan hanya alamat publik `G…` dan tanda tangan dari
+        wallet Freighter kamu sendiri. Panduan: PILOT.md di repo.
   - type: dropdown
     id: peran
     attributes:
@@ -19,3 +28,19 @@ body:
     attributes:
       label: Order pertama yang mau dicoba (testnet, gratis)
       placeholder: Mis. jual akun game / HP second, nilai kira-kira
+  - type: checkboxes
+    id: paham
+    attributes:
+      label: Konfirmasi pilot
+      options:
+        - label: Saya paham ini testnet tanpa dana nyata dan saya tidak akan mengirim dana mainnet untuk pilot
+          required: true
+        - label: Saya paham buyer yang memilih arbiter, dan kolusi dua pihak tidak diselesaikan multisig
+          required: true
+        - label: Boleh dihubungi balik soal pilot ini lewat issue ini
+          required: true
+  - type: textarea
+    id: hasil
+    attributes:
+      label: Sesudah pilot — hasil + tx hash publik (isi belakangan)
+      placeholder: "Tx hash order, jalur selesai (rilis/refund/sengketa), mau order kedua? Kutipan hanya dicatat kalau kamu izinkan di sini."

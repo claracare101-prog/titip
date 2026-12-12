@@ -1,8 +1,9 @@
 // UI demo Titip: npm run ui -> http://localhost:4173
 // Server lokal ini hanya untuk demo testnet: kunci tiga pihak dibuat
 // sesaat di memori supaya alur rekber bisa diklik dari browser.
-// Produk aslinya: tiap pihak tanda tangan dari wallet sendiri,
-// server tidak pernah memegang kunci siapa pun.
+// App tiga pihak: tiap pihak tanda tangan dari wallet sendiri dan
+// tidak ada server Titip yang menerima kunci peserta. Server demo ini
+// berbeda — ia memegang kunci sesaat, jangan pola ini untuk dana nyata.
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { Keypair } from "@stellar/stellar-sdk";
@@ -45,7 +46,8 @@ const routes = {
     });
     // Dua refund pre-signed buyer+arbiter sekaligus saat kunci:
     // fase-1 deadline kirim, fase-2 (seq+2) deadline konfirmasi.
-    // Sesudah ini tidak ada yang perlu online agar uang kembali.
+    // Sesudah deadline, seseorang tetap harus men-submit default
+    // pre-signed itu (siapa pun boleh, tanpa tanda tangan baru).
     const defaults = await titip.buildTwoPhaseDefaults({
       escrowPublicKey: escrow.escrowPublicKey, buyerPublicKey: s.buyer.publicKey(),
       arbiterPublicKey: s.arbiter.publicKey(), amount: "20", asset: USDC_TESTNET,

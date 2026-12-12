@@ -1,4 +1,5 @@
-// Titip — rekber (escrow) tanpa custodian untuk jual-beli online.
+// Titip — rekber (escrow) tanpa custodian tunggal untuk jual-beli online.
+// Testnet saja: belum diaudit, bukan mainnet-ready.
 //
 // Di forum dan Telegram Indonesia, transaksi barang/jasa antar orang asing
 // biasanya lewat "rekber": buyer transfer ke perantara, seller kirim barang,
@@ -15,8 +16,11 @@
 //   - Rilis ke seller butuh 2 tanda tangan (seller+arbiter setelah buyer
 //     konfirmasi, atau buyer+seller langsung). Refund ke buyer juga 2.
 //
-// Tidak ada smart contract yang perlu di-deploy dan tidak ada server yang
-// memegang kunci siapa pun. Semua operasi native Stellar.
+// Tidak ada smart contract yang perlu di-deploy. Library ini tidak
+// menerima kunci peserta dari server; pemanggil yang memegang Keypair
+// (demo lokal) bertanggung jawab atas kunci itu. Semua operasi native
+// Stellar. Dua dari tiga pihak yang berkolusi tetap bisa menggerakkan
+// dana — multisig bukan jaminan anti-scam.
 
 import {
   Account,
@@ -37,13 +41,19 @@ export const TESTNET = {
   explorerTx: (hash) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
 };
 
+// Asset = kode + issuer. Pilot memakai USDC testnet Circle (tanpa
+// nilai uang nyata). USDC_MAINNET hanya konstanta referensi: tidak ada
+// order/tx mainnet yang dijalankan atau diuji build ini, dan mengganti
+// issuer saja tidak membuat build ini mainnet-ready (perlu audit,
+// ramp IDR, lisensi). Issuer Circle juga memegang kontrol level-asset
+// (auth_revocable: bisa membekukan trustline mainnet).
 export const USDC_TESTNET = new Asset(
   "USDC",
   "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", // Circle, testnet
 );
 export const USDC_MAINNET = new Asset(
   "USDC",
-  "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", // Circle, mainnet
+  "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", // Circle, mainnet — referensi saja
 );
 
 // Fee arbiter dihitung dari harga, dibulatkan ke stroop (7 desimal).
@@ -300,7 +310,7 @@ export class Titip {
     return { ...receipt, toSeller: fromStroops(toSeller), toBuyer: fromStroops(toBuyer), feeAmount: fee };
   }
 
-  // Deadline tanpa custodian: refund ditandatangani di muka oleh
+  // Deadline tanpa custodian tunggal: refund ditandatangani di muka oleh
   // buyer+arbiter dengan timebounds minTime = deadline. Siapa pun bisa
   // submit sesudah deadline; sebelum itu jaringan menolak (tx_too_early).
   // Kalau seller kirim dan dana rilis duluan, sequence escrow terpakai

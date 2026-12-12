@@ -1,4 +1,4 @@
-# Titip — custodian-free escrow (rekber) on Stellar
+# Titip — rekber escrow with no single custodian, on Stellar (testnet)
 
 **English summary.** Across Indonesia and Southeast Asia, strangers
 buying and selling online — second-hand phones, game accounts, design
@@ -7,18 +7,24 @@ buyer pays the middleman, seller ships, middleman forwards the money.
 It works because the need is real, but the middleman can be slow,
 takes a fee, and occasionally runs off with both sides' money.
 
-Titip moves that exact pattern onto Stellar with no custodian: the
+Titip moves that exact pattern onto Stellar with no single custodian: the
 buyer locks funds in a per-order escrow account that is **2-of-3
 multisig** (buyer, seller, arbiter; master key weight 0), shipping
 proof is anchored as a SHA-256 hash on-chain, and release or refund
-needs any two of the three signatures. Prices settle in Circle USDC
-(trustline in the same transaction that locks the escrow), the
+needs any two of the three signatures. Prices settle in testnet Circle USDC — asset `USDC`, issuer
+`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` (the mainnet Circle issuer
+`GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN` is a different asset and is not used or tested
+by this build; testnet USDC has no monetary value) — with the escrow
+trustline created before funding, the
 arbiter's 1% fee is split automatically on release. Both defaults are
 signed by buyer+arbiter at lock time, before the seller moves: phase 1
 (sequence S+1, ship deadline) refunds the buyer if the seller never
 ships; the shipment proof consumes that same sequence, voiding phase 1,
-and phase 2 (sequence S+2, confirmation deadline) auto-releases to the
-seller if the buyer then goes silent — silence pays the seller, as in
+and phase 2 (sequence S+2, confirmation deadline) releases to the
+seller if the buyer then goes silent — neither default executes
+itself: after its deadline someone must submit the pre-signed
+transaction (anyone may, no new signature needed, within its
+validity window) — silence pays the seller, as in
 normal escrow, and a buyer who objects must dispute before that
 deadline. Deadlines are economic defaults, not absolute enforcement:
 any two of the three can always move funds (that is what 2-of-3
@@ -38,8 +44,10 @@ server holding keys, native Stellar operations only. Run it:
 hashes) or `npm run ui` for the clickable order page at
 localhost:4173. `npm test` proves a lone signer cannot move funds,
 the USDC + fee split is exact, and the deadline refund is rejected
-early and accepted after. Honest limits: testnet, dispute judgement
-stays human off-chain, demo UI holds ephemeral keys locally.
+early and accepted after. Honest limits: testnet only, not audited and not mainnet-ready,
+dispute judgement stays human off-chain, demo UI holds ephemeral
+keys locally, and Circle as USDC issuer retains asset-level controls
+(see Batas jujur).
 Indonesian details below.
 
 ---
@@ -51,7 +59,8 @@ kirim barang, perantara meneruskan uangnya. Sistem ini jalan karena
 kebutuhan nyatanya ada, tapi perantaranya manusia: lambat, ambil fee,
 dan sesekali perantaranya sendiri yang kabur membawa uang dua pihak.
 
-Titip memindahkan pola rekber yang sama ke Stellar, tanpa custodian:
+Titip memindahkan pola rekber yang sama ke Stellar, tanpa custodian
+tunggal:
 
 - Buyer mengunci dana di akun escrow khusus per transaksi.
 - Akun itu **2-dari-3 multisig**: buyer, seller, arbiter. Kunci master
@@ -59,10 +68,12 @@ Titip memindahkan pola rekber yang sama ke Stellar, tanpa custodian:
   termasuk arbiter — yang bisa menggerakkan dana sendirian.
 - Bukti kirim/terima (resi, foto serah terima, file hasil kerja)
   di-anchor sebagai hash SHA-256 di akun escrow. Isi bukti tetap di
-  luar rantai; sidik jarinya on-chain dan bertimestamp, cukup untuk
-  membuktikan urutan kejadian kalau sengketa.
-- Harga dalam **USDC Circle**: trustline escrow dibuat di transaksi
-  yang sama dengan penguncian dana, jadi tidak ada escrow setengah jadi.
+  luar rantai; hash on-chain membuktikan sidik jari itu tercatat pada
+  waktu ledger tersebut — bukan membuktikan barang benar-benar
+  dikirim. Penilaian kebenaran bukti tetap tugas arbiter.
+- Harga dalam **USDC Circle testnet** (asset `USDC`, issuer
+  `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`; USDC testnet tidak bernilai uang
+  nyata): trustline escrow dibuat sebelum pendanaan harga.
 - Barang diterima: dana rilis ke seller dengan 2 tanda tangan, **fee
   arbiter 1% terpotong otomatis** di transaksi yang sama.
 - **Dua fase deadline, dua-duanya pre-signed saat kunci dana.**
@@ -74,24 +85,33 @@ Titip memindahkan pola rekber yang sama ke Stellar, tanpa custodian:
   jaringan menolaknya. Begitu seller kirim, hash bukti di-anchor
   *lewat akun escrow* (seller+arbiter) memakai sequence yang sama —
   refund fase-1 otomatis hangus. Fase konfirmasi (sequence S+2):
-  auto-release ke seller; buyer diam sesudah barang dikirim = seller
-  dibayar, seperti escrow normal. Buyer keberatan harus sengketa
+  rilis ke seller; buyer diam sesudah barang dikirim = seller dibayar
+  begitu default fase-2 di-submit sesudah deadline, seperti escrow
+  normal. Kedua default tidak mengeksekusi dirinya sendiri — sesudah
+  deadline seseorang harus men-submit transaksi pre-signed itu
+  (siapa pun boleh, tanpa tanda tangan baru, selagi dalam jendela
+  validitasnya). Buyer keberatan harus sengketa
   sebelum deadline konfirmasi (tx sengketa memakai sequence yang sama
   dan menghanguskan auto-release; pembagian parsial tersedia lewat
   `disputeSplit`). Hash bukti terikat order+escrow.
 - Akun escrow ditutup sekalian, cadangan minimumnya ikut tersapu —
   tidak ada XLM nyangkut.
 
-Tidak ada smart contract yang perlu di-deploy, tidak ada server yang
-memegang kunci siapa pun. Semua operasi native Stellar
+Tidak ada smart contract yang perlu di-deploy. Di app tiga pihak
+tidak ada server yang memegang kunci peserta (tiap pihak sign dari
+Freighter sendiri); UI demo lokal berbeda — server demo memegang
+kunci sesaat, lihat Batas jujur. Semua operasi native Stellar
 (`createAccount`, `setOptions`, `manageData`, `payment`,
-`accountMerge`), fee-nya sepersekian sen.
+`accountMerge`); fee jaringan yang teramati di testnet kecil, tapi
+fee mainnet berubah mengikuti kondisi jaringan dan tidak dijamin
+sepersekian sen.
 
 ## Untuk siapa
 
 Seller dan buyer di forum/Telegram/WhatsApp yang sekarang pakai rekber
 manual, dan rekber yang mau menawarkan escrow yang tidak bisa mereka
-bawa kabur sendiri — itu justru nilai jualnya ke pengguna. Rekber
+bawa kabur sendirian — itu justru nilai jualnya ke pengguna (kolusi
+dua pihak tetap bisa menggerakkan dana; lihat Batas jujur). Rekber
 bukan perilaku baru: lahir ~2006 di FJB Kaskus, provider otomatis
 sekarang mematok fee ~1% (Rekber.com, RekberPay, Escrow Indonesia),
 dan risiko terdokumentasinya adalah perantara kabur atau rekber palsu.
@@ -144,7 +164,8 @@ Run 12 Des 2026, semua bisa diverifikasi publik:
 ## Sponsored reserves + flow atomik + app tiga pihak
 
 Cadangan escrow tidak lagi dikunci buyer: arbiter mensponsori
-cadangan akun escrow (CAP-33), buyer hanya membayar harga —
+cadangan akun escrow (CAP-33), buyer membayar harga plus fee
+jaringan kecil —
 terbukti buyer lockup 0,00013 XLM (fee jaringan) vs 5,01 XLM,
 arbiter sponsoring 9 subentry selama order dan 0 sesudah tutup:
 https://stellar.expert/explorer/testnet/tx/0c076a9315f25662d138c71372977a6938c65c138ccddf79bdc0ea99ee4606b5
@@ -166,12 +187,13 @@ auto-release fase-2, seller 19,8 / arbiter 0,2, sponsoring 9->0:
 https://stellar.expert/explorer/testnet/tx/2504e9cfc2787994a0296fabe4d034e99d3675fc5f94c9696416e68bc77acb6a
 Uji: `npm run test:sponsored`.
 
-App tiga pihak live (tanpa server, tiap pihak sign Freighter
-sendiri, link sign per pihak berisi XDR+peran, decode menampilkan
-threshold + peringatan signer asing/preauth):
+App tiga pihak live (halaman statis tanpa server Titip, tiap pihak
+sign Freighter sendiri, link sign per pihak berisi XDR+peran, decode
+menampilkan threshold + peringatan signer asing/preauth):
 https://claracare101-prog.github.io/titip-app/ — sumber di `app/`.
-Video demo Inggris 84 detik: `demo-en.mp4`. Pilot: `TRACTION.md`
-(jujur: belum ada pengguna eksternal, kit outreach siap).
+Video demo Inggris 84 detik: `demo-en.mp4`. Pilot: `PILOT.md`
+(runbook 15 menit + log traction) dan `TRACTION.md` (jujur: belum
+ada pengguna eksternal, kit outreach siap, belum ada pesan terkirim).
 
 ## Struktur
 
@@ -187,11 +209,21 @@ Video demo Inggris 84 detik: `demo-en.mp4`. Pilot: `TRACTION.md`
 
 ## Batas jujur
 
-- Ini testnet. USDC-nya USDC Circle testnet asli (issuer
-  GBBD47IF…FLA5). Mekanisme yang sama jalan di mainnet (issuer
-  GA5ZSEJY…KZVN), tapi mainnet bukan sekadar ganti issuer: perlu
-  audit, ramp IDR↔USDC, dan kejelasan lisensi/penyelenggara lokal —
-  incumbent rekber menang di QRIS/VA/e-wallet hari ini.
+- Ini testnet, belum diaudit, dan **bukan mainnet-ready**. Asset
+  pilot: `USDC` testnet, issuer Circle
+  `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` — tidak bernilai uang nyata.
+  USDC mainnet adalah asset berbeda: `USDC`, issuer Circle
+  `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`. Konstanta issuer mainnet ada di
+  kode tapi tidak ada order/tx mainnet yang pernah dijalankan build
+  ini, dan mainnet bukan sekadar ganti issuer: perlu audit keamanan,
+  ramp IDR↔USDC, penanganan fee/kongesti mainnet, dan kejelasan
+  lisensi/penyelenggara lokal — incumbent rekber menang di
+  QRIS/VA/e-wallet hari ini.
+- "Tanpa custodian tunggal" berlaku antar buyer/seller/arbiter, bukan
+  terhadap issuer asset: USDC adalah asset terbitan Circle dengan
+  kontrol level-asset (flag `auth_revocable` pada issuer mainnet
+  memungkinkan Circle membekukan trustline). Dana di escrow tetap
+  tunduk pada kontrol issuer itu.
 - Keputusan sengketa (siapa yang benar) tetap manusiawi di luar
   rantai; Titip hanya memastikan dana tidak bisa bergerak sepihak
   dan bukti punya timestamp. Arbiter tetap perlu dipercaya soal
@@ -202,9 +234,11 @@ Video demo Inggris 84 detik: `demo-en.mp4`. Pilot: `TRACTION.md`
   default ekonomi, bukan penegakan mutlak: dua dari tiga pihak
   selalu bisa bergerak kapan pun.
 - UI demo memegang kunci sesaat di server lokal supaya alurnya bisa
-  diklik; produk aslinya tiap pihak tanda tangan dari wallet sendiri
-  lewat halaman `/sign` (Freighter + decode XDR sebelum sign), server
-  tidak memegang kunci.
+  diklik — jangan pakai pola itu untuk dana nyata. Di app tiga pihak
+  dan halaman `/sign`, tiap pihak tanda tangan dari wallet sendiri
+  (Freighter + decode XDR sebelum sign) dan tidak ada server Titip
+  yang menerima kunci peserta; halaman statisnya sendiri tetap harus
+  dipercaya/diperiksa seperti web app mana pun.
 - Cadangan minimum escrow disponsori arbiter (CAP-33, di atas);
   jalur v1 tanpa sponsor tetap ada untuk arbiter tanpa XLM, di sana
   buyer mengunci 5,01 XLM dan kembali utuh saat penutupan.

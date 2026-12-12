@@ -36,25 +36,27 @@
 <body>
 <main>
   <h1>Titip<span>.</span></h1>
-  <p class="sub">Rekber jual-beli online, tapi perantaranya tidak pernah
-  memegang uangnya. Dana terkunci 2-dari-3 di Stellar: buyer, seller,
-  arbiter — tidak ada yang bisa kabur sendirian.</p>
+  <p class="sub">Rekber jual-beli online, tapi perantaranya tidak
+  memegang uangnya sendirian. Dana terkunci 2-dari-3 di Stellar
+  testnet: buyer, seller, arbiter — tidak ada yang bisa kabur
+  sendirian (kolusi dua pihak tetap bisa). USDC testnet tidak
+  bernilai uang nyata.</p>
 
   <section class="nota">
     <h2>Nota order demo — HP second, kirim antar kota</h2>
     <div class="harga"><span>Harga barang</span><b>20,00 USDC</b></div>
     <div class="harga"><span>Fee arbiter (1%, otomatis saat rilis)</span><b>0,20 USDC</b></div>
     <div class="harga"><span>Seller terima</span><b>19,80 USDC</b></div>
-    <div class="harga"><span>Deadline kirim (fase-1)</span><b>3 menit (demo) — seller tidak kirim, refund pre-signed jalan sendiri</b></div>
-    <div class="harga"><span>Deadline konfirmasi (fase-2)</span><b>+3 menit — buyer diam, auto-release ke seller jalan sendiri</b></div>
+    <div class="harga"><span>Deadline kirim (fase-1)</span><b>3 menit (demo) — seller tidak kirim, refund pre-signed bisa di-submit siapa pun sesudah deadline</b></div>
+    <div class="harga"><span>Deadline konfirmasi (fase-2)</span><b>+3 menit — buyer diam, rilis pre-signed ke seller bisa di-submit siapa pun sesudah deadline</b></div>
 
     <ol class="langkah" id="langkah">
       <li class="aktif"><b>Siapkan tiga akun testnet</b> dan buyer tukar
         XLM jadi 20 USDC Circle lewat DEX Stellar.<br>
         <button data-api="start">Mulai demo</button></li>
       <li><b>Buyer kunci 20 USDC</b> ke escrow 2-dari-3. Refund deadline
-        ditandatangani di muka — seller tidak kirim, uang balik tanpa
-        perlu arbiter online.<br>
+        ditandatangani di muka — seller tidak kirim, refund bisa
+        di-submit siapa pun sesudah deadline tanpa tanda tangan baru.<br>
         <button data-api="lock" disabled>Kunci dana + dua default pre-signed</button></li>
       <li><b>Seller kirim barang</b>: hash resi lewat akun escrow —
         refund fase-1 otomatis hangus (sequence terpakai), yang berlaku
@@ -79,9 +81,10 @@
 
   <footer>Semua transaksi nyata di Stellar testnet — klik hash-nya,
   cek sendiri di stellar.expert. Kunci demo dibuat sesaat di server
-  lokal; produk aslinya tiap pihak tanda tangan dari wallet sendiri —
-  coba halaman <a href="/sign">tanda tangan Freighter</a>: periksa isi
-  XDR dulu, baru sign, server tidak pernah memegang kunci.</footer>
+  lokal; di app tiga pihak tiap pihak tanda tangan dari wallet
+  sendiri — coba halaman <a href="/sign">tanda tangan Freighter</a>:
+  periksa isi XDR dulu, baru sign; halaman itu tidak menerima kunci
+  peserta.</footer>
 </main>
 <script>
 const urutan = ["start","lock","proof","release"];

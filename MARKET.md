@@ -55,7 +55,7 @@ The convergent price point for automated rekber is **~1%** — the same
 arbiter fee Titip splits automatically on release. Users are not being
 asked to learn a new price, only a safer custody model.
 
-### The failure mode Titip removes
+### The failure mode Titip narrows
 
 - The core risk of manual rekber is the holder: a provider without a
   clear identity or reputation "can run away with the money after the
@@ -84,8 +84,11 @@ asked to learn a new price, only a safer custody model.
 
 In a 2-of-3 multisig account (buyer, seller, arbiter; master weight 0)
 no single party — including a fake or fleeing arbiter — can move the
-funds alone. That is the structural answer to the documented failure
-mode, not a reputation promise.
+funds alone. That narrows the documented failure mode; it does not
+remove it: any two of the three can still move funds, so a seller
+colluding with a fake arbiter they supplied can still take the price,
+and the buyer must choose the arbiter. It is a structural constraint,
+not a reputation promise and not an anti-scam guarantee.
 
 ### Market size: what we can and cannot claim
 
@@ -105,9 +108,15 @@ mode, not a reputation promise.
   crypto investors in Indonesia at end-2025, with Rp482.23 trillion
   traded that year.
   - https://news.bitcoin.com/indonesias-crypto-users-grow-to-20-million-despite-reduced-trading-activity/
-- USDC is native on Stellar (official chain since 2020; Circle supports
-  mint/redeem/send/receive on Stellar), so settlement asset is not a
-  bridge or wrapped token.
+- USDC is issued natively on Stellar by Circle (official chain since
+  2020), so the settlement asset is not a bridge or wrapped token.
+  Asset identity is code + issuer: testnet `USDC` issuer
+  `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` (what Titip's pilot uses, no
+  monetary value) vs mainnet `USDC` issuer
+  `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN` (not used or tested by this
+  build). Circle retains issuer-level controls — the mainnet issuer's
+  `auth_revocable` flag lets Circle freeze a trustline — so "no single
+  custodian" describes buyer/seller/arbiter, not the asset issuer.
   - https://stellar.org/press/centre-consortium-announces-stellar-as-an-official-chain-for-usdc
   - https://www.circle.com/multi-chain-usdc/stellar
 
@@ -118,8 +127,8 @@ mode, not a reputation promise.
 | Manual rekber admin | Admin's personal account | ~1% automated; up to 10% game accounts | Forum/chat P2P | §1 above |
 | Rekber.com / RekberPay / Escrow Indonesia | Company / payment-gateway partner | 1% (mins Rp500–10,000) | Indonesian P2P, fiat rails (QRIS/VA/e-wallet) | §1 above |
 | Escrow.com | Licensed company holds funds | 2.6% ≤$5,000 (min $50), 2.4% to $50k, 1.9% to $200k; +3.05% card/PayPal ≤$5k; +$25 intl wire | Domains, vehicles, high-value goods; wire-based | https://indiemaker.com/compare-platforms/escrow-com-review |
-| Trustless Work (Stellar) | Soroban smart contract, non-custodial | 0.3% protocol fee per release + integrator platform fee | Developers/platforms integrating milestone escrow via API/SDK | https://www.trustlesswork.com/terms-of-service |
-| Zenland (Ethereum) | Smart contract, non-custodial | 1%, min $0.50, max $50, + Ethereum gas | One-off P2P/B2B USDC/USDT deals | https://docs.zen.land/resources/faq |
+| Trustless Work (Stellar) | Soroban smart contract (marketed non-custodial) | 0.3% protocol fee per release + integrator platform fee | Developers/platforms integrating milestone escrow via API/SDK | https://www.trustlesswork.com/terms-of-service |
+| Zenland (Ethereum) | Smart contract (marketed non-custodial) | 1%, min $0.50, max $50, + Ethereum gas | One-off P2P/B2B USDC/USDT deals | https://docs.zen.land/resources/faq |
 | DIY Soroban escrow | Your own deployed contract | Gas + audit burden | Teams who can write/audit Rust contracts | https://dev.to/berkebey01/building-milestone-escrow-crowdfunding-on-soroban-5hc |
 
 Notes on the closest competitor: Trustless Work is Escrow-as-a-Service
@@ -141,16 +150,19 @@ pattern — buyer, seller, and a known community arbiter — onto Stellar
    configured 2-of-3 (buyer/seller/arbiter, master weight 0) using
    Stellar's built-in signer weights and thresholds; transactions can
    bundle 1–100 operations, and time bounds make a transaction valid
-   only inside a set window. There is no Soroban bytecode, no contract
-   admin key, and no audit surface beyond account configuration —
-   unlike Trustless Work/Zenland/DIY escrows, where custody logic is a
-   smart contract.
+   only inside a set window. There is no Soroban bytecode and no
+   contract admin key — unlike Trustless Work/Zenland/DIY escrows,
+   where custody logic is a smart contract. That removes one audit
+   surface, not auditing itself: Titip's library and signing app still
+   need security review before any mainnet use, and none has been done.
    - https://developers.stellar.org/docs/learn/fundamentals/transactions/operations-and-transactions
-2. **Two-phase pre-signed refund.** A refund transaction signed in
+2. **Two-phase pre-signed defaults.** A refund transaction signed in
    advance with a timebound deadline returns the buyer's money if the
    seller never ships; after shipment is anchored, a second-phase
-   deadline governs buyer confirmation, so neither side depends on the
-   arbiter being online for the default outcome. Pre-authorized /
+   deadline governs buyer confirmation. Neither default executes
+   itself — after its deadline someone must submit the pre-signed
+   transaction (anyone may, within its validity window) — but neither
+   side needs a new signature or the arbiter online for that outcome. Pre-authorized /
    time-locked refund transactions are a long-documented Stellar
    escrow pattern (2-party multisig escrow with time-lock recovery).
    - https://galactictalk.org/d/1320-enforce-pre-prepared-transactions
@@ -163,7 +175,8 @@ pattern — buyer, seller, and a known community arbiter — onto Stellar
 4. **Built for the existing channel, not a marketplace.** The arbiter
    role maps 1:1 onto the Telegram/WhatsApp/forum admin users already
    pick; Titip removes that admin's ability to run with the money
-   while keeping their dispute role. Trustless Work targets platforms
+   alone while keeping their dispute role (two-party collusion
+   remains possible, §1). Trustless Work targets platforms
    integrating an API; Zenland targets Ethereum USDC/USDT deals with
    gas costs; neither is packaged as a consumer rekber replacement for
    SEA chat commerce.
