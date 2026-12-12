@@ -2,7 +2,7 @@
 
 Status 12 Des 2026: produk live di
 https://claracare101-prog.github.io/titip-app/ (testnet), belum ada
-pengguna eksternal, dan belum ada pesan outreach yang dikirim.
+pengguna eksternal. Outreach pertama terkirim 12 Des 2026: pilot call publik https://github.com/claracare101-prog/titip/issues/1 (belum ada balasan/pilot selesai saat dicatat).
 Traction yang diklaim di submit hanya yang terbukti: deploy publik,
 tx testnet publik, repo publik. Di bawah ini saluran pilot yang siap
 dieksekusi, bukan hasil. Runbook + log pilot: `PILOT.md`.

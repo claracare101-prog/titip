@@ -1,7 +1,7 @@
 # Titip — pilot testnet (runbook, tanpa dana nyata)
 
 Status jujur per 12 Des 2026: **belum ada pengguna eksternal dan belum
-ada order pilot dari pihak luar.** File ini adalah jalur pilot yang siap
+ada order pilot dari pihak luar.** Pilot call publik dibuka 12 Des 2026: https://github.com/claracare101-prog/titip/issues/1 File ini adalah jalur pilot yang siap
 dijalankan, bukan bukti traction. Traction hanya boleh diklaim dari
 baris terisi di tabel log bawah, dengan tx hash publik + izin kutip
 dari pesertanya.
