@@ -114,7 +114,7 @@ export class TitipSponsored extends Titip {
   // sequence + jendela waktu persis.
   verifyDefaults(defaults, { buyerPublicKey, sellerPublicKey, arbiterPublicKey,
       amount, asset = Asset.native(), feeBps = 100,
-      shipDeadlineUnix, confirmDeadlineUnix, escrowSequence = null }) {
+      shipDeadlineUnix, confirmDeadlineUnix, escrowSequence = null, escrowPublicKey = null }) {
     const hint = (pk) => Buffer.from(Keypair.fromPublicKey(pk).signatureHint()).toString("hex");
     const assetId = asset.isNative() ? "XLM" : `${asset.getCode()}:${asset.getIssuer()}`;
     const price = fromStroops(toStroops(amount));
@@ -127,6 +127,9 @@ export class TitipSponsored extends Titip {
       const merge = d.operations.find((o) => o.type === "accountMerge");
       const net = fromStroops(toStroops(price) - toStroops(feeAmount));
       return {
+        sourceIsEscrow: !escrowPublicKey || d.source === escrowPublicKey,
+        opsWhitelisted: d.operations.every((o) =>
+          ["payment","setOptions","manageData","changeTrust","accountMerge"].includes(o.type)),
         signedByBuyer: hints.includes(hint(buyerPublicKey)),
         signedByArbiter: hints.includes(hint(arbiterPublicKey)),
         mainPaymentExact: pays.some((o) => o.destination === dest &&
@@ -178,6 +181,10 @@ export class TitipSponsored extends Titip {
         .toString("utf8") === termsHash.slice(0, 64),
       noProofYet: !a.data_attr?.["titip:resi"],
       sponsored: a.num_sponsored >= 9,
+      dataExact: Object.keys(a.data_attr ?? {}).every((k) =>
+        ["titip:order","titip:terms","titip:deadline"].includes(k)),
+      noPriceYet: a.balances.every((b) => b.asset_type === "native" ||
+        toStroops(b.balance) === 0n),
     };
     if (!Object.values(checks).every(Boolean))
       throw new Error(`escrow tidak siap didanai: ${JSON.stringify(checks)}`);
@@ -200,6 +207,7 @@ export class TitipSponsored extends Titip {
       arbiterPublicKey: arbiter.publicKey(), amount: created.price, asset,
       feeBps, shipDeadlineUnix, confirmDeadlineUnix, allSignerPublicKeys,
       signers: [buyer, arbiter] });
+    try {
     const ready = await this.verifyEscrowReady({ escrowPublicKey: E,
       buyerPublicKey: buyer.publicKey(), sellerPublicKey,
       arbiterPublicKey: arbiter.publicKey(), termsHash: created.termsHash });
@@ -207,11 +215,18 @@ export class TitipSponsored extends Titip {
       buyerPublicKey: buyer.publicKey(), sellerPublicKey,
       arbiterPublicKey: arbiter.publicKey(), amount: created.price, asset,
       feeBps, shipDeadlineUnix, confirmDeadlineUnix,
-      escrowSequence: ready.sequence });
+      escrowSequence: ready.sequence, escrowPublicKey: E });
     const funding = await this.fundEscrow({ buyer, escrowPublicKey: E,
       amount: created.price, asset });
     return { ...created, funded: true, defaults, defaultChecks: checks,
       funding, allSignerPublicKeys };
+    } catch (e) {
+      // Gagal verifikasi = escrow kosong dibersihkan, sponsor kembali.
+      await this.closeEmptyEscrow({ escrowPublicKey: E,
+        arbiterPublicKey: arbiter.publicKey(), asset,
+        signers: [buyer, arbiter], allSignerPublicKeys }).catch(() => {});
+      throw e;
+    }
   }
 
   // Escrow kosong yang batal (default tidak ditandatangani): tutup +

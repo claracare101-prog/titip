@@ -31,6 +31,9 @@ tiap pihak tanda tangan dari wallet Freighter sendiri.</p>
 <p><button id="lang">EN / ID</button></p>
 <section class="nota"><h2>1. Wallet kamu</h2>
 <button id="connect">Hubungkan Freighter (testnet)</button>
+<button id="friendbot">1) Danai friendbot</button>
+<button id="trust">2) Trustline USDC</button>
+<button id="buyUsdc">3) Beli 20 USDC testnet (DEX)</button>
 <pre id="wallet">Belum terhubung. Butuh ekstensi Freighter, jaringan testnet,
 akun terdanai friendbot + trustline USDC Circle testnet.</pre></section>
 
@@ -275,18 +278,41 @@ $("fund").onclick=async()=>{try{if(!order)throw new Error("muat/buat order dulu"
   if(a.thresholds.med_threshold!==2)throw new Error("threshold escrow berubah — JANGAN danai");
   if(a.data_attr?.["titip:resi"])throw new Error("bukti kirim sudah ter-anchor sebelum funding — JANGAN danai");
   const seq=BigInt(a.sequence);
-  const chk=(xdr,dest,minTime,seqWant,label)=>{
+  const hint=pk=>[...S.Keypair.fromPublicKey(pk).signatureHint()]
+    .map(b=>b.toString(16).padStart(2,"0")).join("");
+  const termsWant=(await hash([order.orderId,order.amount,"USDC",100,
+    order.shipDl,order.confDl,order.desc||""].join("|"))).slice(0,64);
+  const termsOn=atob(a.data_attr?.["titip:terms"]||"");
+  if(termsOn!==termsWant)throw new Error("terms-hash on-chain tidak cocok order — JANGAN danai");
+  const chk=(xdr,dest,minTime,seqWant,label,feeWant)=>{
     if(!xdr.trim())throw new Error(label+" belum ditempel — danai ditolak");
     const tx=S.TransactionBuilder.fromXDR(xdr.trim(),PASSPHRASE);
-    if(tx.signatures.length<2)throw new Error(label+" tanda tangan belum lengkap (buyer+arbiter)");
+    const hints=tx.signatures.map(sig=>[...(sig.hint.value??sig.hint)]
+      .map(b=>b.toString(16).padStart(2,"0")).join(""));
+    if(!hints.includes(hint(order.buyer))||!hints.includes(hint(order.arbiter)))
+      throw new Error(label+" penanda tangan bukan buyer+arbiter");
     if(BigInt(tx.sequence)!==seqWant)throw new Error(label+" sequence tidak cocok escrow on-chain");
-    if(Number(tx.timeBounds?.minTime)!==minTime)throw new Error(label+" deadline tidak cocok order");
+    if(Number(tx.timeBounds?.minTime)!==minTime||
+       Number(tx.timeBounds?.maxTime)!==minTime+30*86400)
+      throw new Error(label+" jendela waktu tidak cocok order");
+    if(tx.source!==order.escrow)throw new Error(label+" sumber tx bukan escrow");
     const pays=tx.operations.filter(o=>o.type==="payment");
-    if(!pays.some(o=>o.destination===dest))throw new Error(label+" tujuan utama salah");
+    const net=fromStroops(toStroops(order.amount)-toStroops(feeWant));
+    if(!pays.some(o=>o.destination===dest&&fromStroops(toStroops(o.amount))===net&&
+        o.asset&&!o.asset.isNative()&&o.asset.getCode()==="USDC"))
+      throw new Error(label+" nominal/tujuan utama tidak persis");
+    if(toStroops(feeWant)>0n&&!pays.some(o=>o.destination===order.arbiter&&
+        fromStroops(toStroops(o.amount))===feeWant))
+      throw new Error(label+" fee arbiter tidak persis");
     if(pays.some(o=>![dest,order.arbiter].includes(o.destination)))
-      throw new Error(label+" ada pembayaran ke pihak asing — JANGAN danai")};
-  chk($("def1").value,order.buyer,order.shipDl,seq+1n,"Default fase-1");
-  chk($("def2").value,order.seller,order.confDl,seq+2n,"Default fase-2");
+      throw new Error(label+" ada pembayaran ke pihak asing — JANGAN danai");
+    const merge=tx.operations.find(o=>o.type==="accountMerge");
+    if(merge?.destination!==order.arbiter)
+      throw new Error(label+" merge bukan ke arbiter");
+    if(tx.operations.some(o=>!["payment","setOptions","manageData","changeTrust","accountMerge"].includes(o.type)))
+      throw new Error(label+" ada operasi di luar daftar aman")};
+  chk($("def1").value,order.buyer,order.shipDl,seq+1n,"Default fase-1","0");
+  chk($("def2").value,order.seller,order.confDl,seq+2n,"Default fase-2",feeOf(order.amount));
   const tx=await build(order.buyer,[S.Operation.payment({source:order.buyer,
     destination:order.escrow,asset:USDC,amount:order.amount})]);
   $("xdr").value=tx.toXDR();
@@ -309,7 +335,7 @@ $("dispute").onclick=async()=>{try{if(!order)throw new Error("muat/buat order du
   const toSeller=net*pct/10000n,toBuyer=net-toSeller;
   const ops=[...(toSeller>0n?[S.Operation.payment({source:order.escrow,destination:order.seller,asset:USDC,amount:fromStroops(toSeller)})]:[]),
     ...(toBuyer>0n?[S.Operation.payment({source:order.escrow,destination:order.buyer,asset:USDC,amount:fromStroops(toBuyer)})]:[]),
-    S.Operation.payment({source:order.escrow,destination:order.arbiter,asset:USDC,amount:fee}),
+    ...(toStroops(fee)>0n?[S.Operation.payment({source:order.escrow,destination:order.arbiter,asset:USDC,amount:fee})]:[]),
     S.Operation.setOptions({source:order.escrow,lowThreshold:0,medThreshold:0,highThreshold:0}),
     ...st.data.map(name=>S.Operation.manageData({source:order.escrow,name,value:null})),
     S.Operation.changeTrust({source:order.escrow,asset:USDC,limit:"0"}),
@@ -332,6 +358,22 @@ $("cancelEmpty").onclick=async()=>{try{if(!order)throw new Error("muat/buat orde
   const tx=await build(order.escrow,ops);$("xdr").value=tx.toXDR();
   out("runOut","XDR batal escrow kosong di panel 3 — dua pihak sign, cadangan sponsor kembali ke arbiter.");
 }catch(e){out("runOut","Gagal: "+e.message)}};
+$("friendbot").onclick=async()=>{try{if(!me)throw new Error("hubungkan wallet dulu");
+  const r=await fetch("https://friendbot.stellar.org?addr="+me);
+  out("wallet","Friendbot: "+(r.ok?"akun terdanai testnet":"gagal "+r.status)+" "+me);
+}catch(e){out("wallet","Gagal: "+e.message)}};
+$("trust").onclick=async()=>{try{if(!me)throw new Error("hubungkan wallet dulu");
+  const tx=await build(me,[S.Operation.changeTrust({asset:USDC})]);
+  $("xdr").value=tx.toXDR();
+  out("wallet","XDR trustline USDC di panel 3 — sign + kirim dari wallet kamu.");
+}catch(e){out("wallet","Gagal: "+e.message)}};
+$("buyUsdc").onclick=async()=>{try{if(!me)throw new Error("hubungkan wallet dulu");
+  const tx=await build(me,[S.Operation.pathPaymentStrictReceive({
+    sendAsset:S.Asset.native(),sendMax:"500",destination:me,
+    destAsset:USDC,destAmount:"20.0000000",path:[]})]);
+  $("xdr").value=tx.toXDR();
+  out("wallet","XDR beli 20 USDC testnet di panel 3 — sign + kirim (butuh trustline dulu).");
+}catch(e){out("wallet","Gagal: "+e.message)}};
 $("nextLink").onclick=()=>{try{const xdr=$("xdr").value.trim();
   if(!xdr)throw new Error("panel XDR kosong");
   out("xdrOut","Link sign pihak berikutnya (kirim ke yang harus sign):\n"+
