@@ -6,10 +6,11 @@
   "scripts": {
     "demo": "node demo.js",
     "ui": "node server.js",
-    "test": "node test/unit.test.js && node test/refund.test.js && node test/usdc-deadline.test.js && node test/two-phase.test.js && node test/dispute.test.js",
+    "test": "node test/unit.test.js && node test/keeper-identity.test.js && node test/refund.test.js && node test/usdc-deadline.test.js && node test/two-phase.test.js && node test/dispute.test.js",
     "test:sponsored": "node test/sponsored.test.js && node test/phase2-sponsored.test.js && node test/atomic.test.js",
     "test:all": "npm test && npm run test:sponsored",
-    "ci": "node test/unit.test.js && node --check src/titip.js && node --check src/sponsored.js && node --check demo.js && node --check server.js"
+    "ci": "node test/unit.test.js && node test/keeper-identity.test.js && node --check src/titip.js && node --check src/sponsored.js && node --check src/keeper.js && node --check src/identity.js && node --check scripts/keeper.mjs && node --check demo.js && node --check server.js",
+    "keeper": "node scripts/keeper.mjs"
   },
   "keywords": [
     "stellar",
@@ -26,6 +27,8 @@
   "type": "module",
   "exports": {
     ".": "./src/titip.js",
-    "./sponsored": "./src/sponsored.js"
+    "./sponsored": "./src/sponsored.js",
+    "./keeper": "./src/keeper.js",
+    "./identity": "./src/identity.js"
   }
 }

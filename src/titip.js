@@ -33,6 +33,12 @@ import {
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import { createHash } from "node:crypto";
+import { assertIdentitiesMatchParties } from "./identity.js";
+
+export {
+  normalizeHandle, canonicalIdentityMessage, signIdentityBinding,
+  verifyIdentityBinding, identityHash, identityRoot, verifyOrderIdentities,
+} from "./identity.js";
 
 export const TESTNET = {
   horizonUrl: "https://horizon-testnet.stellar.org",
@@ -128,7 +134,12 @@ export class Titip {
   // Buyer membuat akun escrow dan menguncinya jadi 2-dari-3.
   // Sesudah transaksi ini, kunci master akun escrow beratnya 0:
   // dana hanya bergerak dengan 2 dari {buyer, seller, arbiter}.
-  async createEscrow({ buyer, sellerPublicKey, arbiterPublicKey, amountXlm, amount, asset = Asset.native(), orderId, deadlineUnix = 0, confirmDeadlineUnix = 0, feeBps = 100, description = "", proofSlots = 1 }) {
+  // identities (opsional): binding bertanda tangan seller+arbiter
+  // (lihat src/identity.js). Kalau diberikan, identityRoot ikut masuk
+  // terms hash dan disimpan sebagai data "titip:ident", jadi handle +
+  // public key para pihak terikat on-chain sejak dana dikunci.
+  // Tanpa identities, perilaku dan terms hash persis seperti semula.
+  async createEscrow({ buyer, sellerPublicKey, arbiterPublicKey, amountXlm, amount, asset = Asset.native(), orderId, deadlineUnix = 0, confirmDeadlineUnix = 0, feeBps = 100, description = "", proofSlots = 1, identities = null }) {
     const parties = [buyer.publicKey(), sellerPublicKey, arbiterPublicKey];
     if (new Set(parties).size !== 3)
       throw new Error("buyer, seller, arbiter harus tiga akun berbeda — signer duplikat meruntuhkan 2-dari-3 jadi satu orang");
@@ -148,13 +159,20 @@ export class Titip {
     // + trustline bila asset bukan native) x 0,5 XLM. Buyer mengunci
     // cadangan dalam XLM; harga dibayar dalam asset pilihan (XLM/USDC).
     // Cadangan kembali ke buyer saat penutupan.
-    const dataEntries = (deadlineUnix ? 2 : 1) + 1; // + titip:terms
+    const identityRoot = identities
+      ? assertIdentitiesMatchParties({ orderId, bindings: identities,
+          buyerPublicKey: buyer.publicKey(), sellerPublicKey, arbiterPublicKey })
+      : null;
+    const dataEntries = (deadlineUnix ? 2 : 1) + 1 + (identityRoot ? 1 : 0); // + titip:terms (+ titip:ident)
     // 0,5 XLM per subentry, integer stroop: USDC+2 deadline+terms+resi
     // = (2+3+3+1+1) x 0,5 = 5,0 XLM cadangan, kembali saat penutupan.
     // Syarat lengkap terikat hash on-chain: harga, fee, dua deadline,
     // deskripsi barang — tidak bisa diganti diam-diam di tengah order.
+    // Dengan identities, identityRoot ikut di preimage: mengganti
+    // handle/kunci seller atau arbiter mengubah terms hash.
     const termsHash = hashProof([orderId, price, asset.isNative() ? "XLM" : asset.getCode(),
-      feeBps, deadlineUnix, confirmDeadlineUnix, description].join("|"));
+      feeBps, deadlineUnix, confirmDeadlineUnix, description,
+      ...(identityRoot ? [identityRoot] : [])].join("|"));
     // +0,01 XLM buffer fee: saldo persis di cadangan membuat tx bukti
     // gagal op_low_reserve karena fee-nya sendiri.
     const reserveStroops = BigInt(2 + 3 + dataEntries + proofSlots + (asset.isNative() ? 0 : 1)) * 5_000_000n + 100_000n;
@@ -205,6 +223,11 @@ export class Titip {
         Operation.manageData({
           source: escrow.publicKey(), name: "titip:terms", value: termsHash.slice(0, 64),
         }),
+        ...(identityRoot
+          ? [Operation.manageData({
+              source: escrow.publicKey(), name: "titip:ident", value: identityRoot.slice(0, 64),
+            })]
+          : []),
         // Trustline dulu, baru harga USDC masuk — satu transaksi, jadi
         // tidak ada jendela escrow setengah jadi yang bisa diserang.
         ...(asset.isNative()
@@ -222,7 +245,7 @@ export class Titip {
       [buyer, escrow],
     );
     const receipt = await this.submit(tx);
-    return { escrowPublicKey: escrow.publicKey(), lockedXlm: locked, reserveXlm: reserve, price, termsHash, asset: asset.isNative() ? 'XLM' : `${asset.getCode()}:${asset.getIssuer()}`, deadlineUnix, ...receipt };
+    return { escrowPublicKey: escrow.publicKey(), lockedXlm: locked, reserveXlm: reserve, price, termsHash, identityRoot, asset: asset.isNative() ? 'XLM' : `${asset.getCode()}:${asset.getIssuer()}`, deadlineUnix, ...receipt };
   }
 
   // Tutup escrow ke satu tujuan dalam satu transaksi.

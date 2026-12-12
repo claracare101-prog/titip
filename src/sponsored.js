@@ -20,6 +20,7 @@ import {
   Titip, TESTNET, USDC_TESTNET, USDC_MAINNET,
   toStroops, fromStroops, arbiterFee, hashProof, boundProofHash,
 } from "./titip.js";
+import { assertIdentitiesMatchParties } from "./identity.js";
 
 export {
   TESTNET, USDC_TESTNET, USDC_MAINNET,
@@ -44,12 +45,14 @@ export class TitipSponsored extends Titip {
   }
   async dataNames(E) { return this.escrowDataNames(E); }
 
-  termsHashFor({ orderId, price, asset, feeBps, deadlineUnix, confirmDeadlineUnix, description }) {
+  termsHashFor({ orderId, price, asset, feeBps, deadlineUnix, confirmDeadlineUnix, description, identityRoot = null }) {
     // Rumus sama persis dengan createEscrow v1 + app (harga ternormalisasi
-    // 7 desimal) — tidak ada drift hash antar library/app.
+    // 7 desimal) — tidak ada drift hash antar library/app. identityRoot
+    // hanya ikut kalau binding identitas diberikan (lihat identity.js).
     return hashProof([orderId, fromStroops(toStroops(price)),
       asset.isNative() ? "XLM" : asset.getCode(),
-      feeBps, deadlineUnix, confirmDeadlineUnix, description].join("|"));
+      feeBps, deadlineUnix, confirmDeadlineUnix, description,
+      ...(identityRoot ? [identityRoot] : [])].join("|"));
   }
 
   // Buat escrow 2-dari-3 cadangan tersponsori arbiter.
@@ -57,7 +60,7 @@ export class TitipSponsored extends Titip {
   async createSponsoredEscrow({ buyer, sellerPublicKey, arbiter, amount,
       asset = Asset.native(), orderId, deadlineUnix = 0,
       confirmDeadlineUnix = 0, feeBps = 100, description = "",
-      fundPrice = true }) {
+      fundPrice = true, identities = null }) {
     const parties = [buyer.publicKey(), sellerPublicKey, arbiter.publicKey()];
     if (new Set(parties).size !== 3) throw new Error("tiga pihak harus berbeda");
     if (!orderId || Buffer.byteLength(orderId) > 64) throw new Error("orderId wajib, maks 64 byte");
@@ -68,8 +71,13 @@ export class TitipSponsored extends Titip {
     if (deadlineUnix && deadlineUnix <= now) throw new Error("deadline kirim harus di masa depan");
     if (confirmDeadlineUnix && deadlineUnix && confirmDeadlineUnix <= deadlineUnix)
       throw new Error("deadline konfirmasi harus sesudah deadline kirim");
+    const identityRoot = identities
+      ? assertIdentitiesMatchParties({ orderId, bindings: identities,
+          buyerPublicKey: buyer.publicKey(), sellerPublicKey,
+          arbiterPublicKey: arbiter.publicKey() })
+      : null;
     const termsHash = this.termsHashFor({ orderId, price, asset, feeBps,
-      deadlineUnix, confirmDeadlineUnix, description });
+      deadlineUnix, confirmDeadlineUnix, description, identityRoot });
     const escrow = Keypair.random();
     const E = escrow.publicKey();
     const ops = [
@@ -81,6 +89,8 @@ export class TitipSponsored extends Titip {
         lowThreshold: 2, medThreshold: 2, highThreshold: 2 }),
       Operation.manageData({ source: E, name: "titip:order", value: orderId }),
       Operation.manageData({ source: E, name: "titip:terms", value: termsHash.slice(0, 64) }),
+      ...(identityRoot ? [Operation.manageData({
+        source: E, name: "titip:ident", value: identityRoot.slice(0, 64) })] : []),
       ...(deadlineUnix ? [Operation.manageData({
         source: E, name: "titip:deadline", value: String(deadlineUnix) })] : []),
       ...(asset.isNative() ? [] : [Operation.changeTrust({ source: E, asset })]),
@@ -93,7 +103,7 @@ export class TitipSponsored extends Titip {
     ];
     const tx = await this.buildTx(buyer.publicKey(), ops, [buyer, arbiter, escrow]);
     const receipt = await this.submit(tx);
-    return { escrowPublicKey: E, price, termsHash, funded: fundPrice,
+    return { escrowPublicKey: E, price, termsHash, identityRoot, funded: fundPrice,
       sponsoredBy: arbiter.publicKey(), ...receipt };
   }
 
@@ -168,7 +178,7 @@ export class TitipSponsored extends Titip {
   // (anchor proof / ubah threshold / tambah signer sebelum buyer
   // mendanai) harus ketahuan di sini, bukan sesudah uang masuk.
   async verifyEscrowReady({ escrowPublicKey: E, buyerPublicKey,
-      sellerPublicKey, arbiterPublicKey, termsHash }) {
+      sellerPublicKey, arbiterPublicKey, termsHash, identityRoot = null }) {
     const a = await this.server.loadAccount(E);
     const signers = Object.fromEntries(a.signers.map((x) => [x.key, x.weight]));
     const checks = {
@@ -184,7 +194,13 @@ export class TitipSponsored extends Titip {
       noProofYet: !a.data_attr?.["titip:resi"],
       sponsored: a.num_sponsored >= 9,
       dataExact: Object.keys(a.data_attr ?? {}).every((k) =>
-        ["titip:order","titip:terms","titip:deadline"].includes(k)),
+        ["titip:order","titip:terms","titip:deadline","titip:ident"].includes(k)),
+      // Kalau order memakai binding identitas, root on-chain harus
+      // sama persis — arbiter/handle yang diganti sesudah escrow
+      // dibuat ketahuan di sini, sebelum buyer mendanai.
+      identityMatch: !identityRoot ||
+        Buffer.from(a.data_attr?.["titip:ident"] ?? "", "base64")
+          .toString("utf8") === identityRoot.slice(0, 64),
       noPriceYet: a.balances.every((b) => b.asset_type === "native" ||
         toStroops(b.balance) === 0n),
     };
@@ -198,10 +214,10 @@ export class TitipSponsored extends Titip {
   // yang default-nya belum ditandatangani arbiter.
   async openOrder({ buyer, sellerPublicKey, arbiter, amount,
       asset = Asset.native(), orderId, shipDeadlineUnix,
-      confirmDeadlineUnix, feeBps = 100, description = "" }) {
+      confirmDeadlineUnix, feeBps = 100, description = "", identities = null }) {
     const created = await this.createSponsoredEscrow({ buyer, sellerPublicKey,
       arbiter, amount, asset, orderId, deadlineUnix: shipDeadlineUnix,
-      confirmDeadlineUnix, feeBps, description, fundPrice: false });
+      confirmDeadlineUnix, feeBps, description, fundPrice: false, identities });
     const E = created.escrowPublicKey;
     const allSignerPublicKeys = [buyer.publicKey(), sellerPublicKey, arbiter.publicKey()];
     const defaults = await this.buildTwoPhaseDefaults({
@@ -212,7 +228,8 @@ export class TitipSponsored extends Titip {
     try {
     const ready = await this.verifyEscrowReady({ escrowPublicKey: E,
       buyerPublicKey: buyer.publicKey(), sellerPublicKey,
-      arbiterPublicKey: arbiter.publicKey(), termsHash: created.termsHash });
+      arbiterPublicKey: arbiter.publicKey(), termsHash: created.termsHash,
+      identityRoot: created.identityRoot });
     const checks = this.verifyDefaults(defaults, {
       buyerPublicKey: buyer.publicKey(), sellerPublicKey,
       arbiterPublicKey: arbiter.publicKey(), amount: created.price, asset,

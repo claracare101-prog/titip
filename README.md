@@ -42,7 +42,17 @@ means), so collusion between seller and a fake arbiter the seller
 supplied is not solved by multisig alone — the buyer must choose the
 arbiter, ideally from a known community admin, never accept the
 seller's. Anyone can submit either refund after its
-deadline; the network rejects it before. Rekber is not a new behaviour
+deadline; the network rejects it before. That "someone must submit"
+gap is closed by a keeper (`scripts/keeper.mjs`): it holds only the
+pre-signed XDR queue — no party keys — polls Horizon, submits each
+default after its deadline (optionally fee-bumping with its own key),
+and records the hash, or marks the default void when the other path
+already consumed its sequence / closed the escrow. Party identity is
+bound the same way: seller and arbiter sign a canonical message
+(order, role, channel, handle, Stellar key; SEP-53 digest), and the
+hash of those bindings (`identityRoot`) is folded into the on-chain
+terms hash and stored as `titip:ident`, so swapping the arbiter or
+their handle after funding is detectable before the buyer pays. Rekber is not a new behaviour
 to teach: it has run since ~2006 on Kaskus forums, automated providers
 already charge ~1%, and the documented failure mode is the holder
 running off or being fake — see MARKET.md for sourced market and
@@ -115,6 +125,33 @@ tunggal:
   `disputeSplit`). Hash bukti terikat order+escrow.
 - Akun escrow ditutup sekalian, cadangan minimumnya ikut tersapu —
   tidak ada XLM nyangkut.
+- **Keeper submitter** (`src/keeper.js` + `scripts/keeper.mjs`):
+  default pre-signed tidak jalan sendiri, jadi keeper memegang antrean
+  JSON `{label, xdr, submitAfterUnix}`, poll Horizon, dan men-submit
+  tiap default sesudah deadline-nya. Keeper tidak memegang kunci
+  peserta dan tidak bisa mengubah isi transaksi; siapa pun bisa
+  menjalankannya atas antrean yang sama. `tx_too_early` ditunggu,
+  default yang hangus karena jalur lain menang (`tx_bad_seq`, atau
+  `tx_no_source_account` kalau escrow sudah ter-merge) ditandai
+  `void` dan tidak di-retry, lewat jendela validitas ditandai
+  `expired`, sukses dicatat hash-nya ke file antrean. Ada
+  `--dry-run` dan `--once` (cron). Fee dasar dipotong dari escrow;
+  dengan `TITIP_KEEPER_SECRET` keeper membungkus fee-bump dan membayar
+  fee jaringan sendiri. Insentifnya para pihak sendiri — buyer
+  menunggu refund, seller menunggu rilis, arbiter dapat fee 1% hanya
+  kalau fase-2 jalan — tidak ada hadiah protokol untuk keeper pihak
+  ketiga di desain ini.
+- **Binding identitas** (`src/identity.js`): seller dan arbiter
+  menandatangani pesan kanonis berisi orderId, peran, kanal
+  (Telegram/WhatsApp/forum), handle, dan public key mereka (digest
+  SEP-53, bisa dibuat dari wallet yang mendukung signMessage).
+  `identityRoot` dari binding itu masuk preimage terms hash dan data
+  entry `titip:ident` on-chain; buyer memverifikasi tanda tangan +
+  kesesuaian public key dengan signer escrow sebelum mendanai, jadi
+  arbiter palsu yang mengaku handle admin komunitas ketahuan sebelum
+  uang masuk. Binding membuktikan pemilik kunci mengklaim handle itu
+  untuk order ini — bukan KYC, dan handle tetap harus dicek lewat
+  kanal aslinya.
 
 Tidak ada smart contract yang perlu di-deploy. Di app tiga pihak
 tidak ada server yang memegang kunci peserta (tiap pihak sign dari
@@ -206,6 +243,22 @@ auto-release fase-2, seller 19,8 / arbiter 0,2, sponsoring 9->0:
 https://stellar.expert/explorer/testnet/tx/2504e9cfc2787994a0296fabe4d034e99d3675fc5f94c9696416e68bc77acb6a
 Uji: `npm run test:sponsored`.
 
+Keeper + binding identitas terbukti testnet 12 Des malam
+(`node test/keeper-live.test.js`, ~1 menit): escrow 2 XLM dengan
+`titip:ident` on-chain
+https://stellar.expert/explorer/testnet/tx/57373ee3bc87adcb700efbf708314c646ab774f9ef0cc23d6b289c525f74be60
+seller tidak kirim, lalu keeper sebagai proses CLI terpisah — hanya
+memegang antrean XDR dan kunci fee-bump-nya sendiri, tanpa kunci
+peserta — men-submit refund fase-1 sesudah deadline kirim:
+https://stellar.expert/explorer/testnet/tx/681b521423dc41ac36511a72963960bc3600f842884a180f07f6ccbe979ed2c2
+dan menandai fase-2 `void` (`tx_no_source_account`, escrow sudah
+tertutup refund) tanpa retry. Jalur sebaliknya juga terbukti di uji
+atomik tersponsori yang sama malamnya: bukti kirim menghanguskan
+fase-1 (`tx_bad_seq` -> `void`), keeper men-submit auto-release
+fase-2 sesudah deadline konfirmasi, seller 19,8 / arbiter 0,2 USDC:
+https://stellar.expert/explorer/testnet/tx/3995405204790986e8cdaea978f2344cd0b5ae5479adc9d9ab48bbe3d85dfca7 Uji offline keeper+identitas masuk
+`npm run ci`.
+
 App tiga pihak live (halaman statis tanpa server Titip, tiap pihak
 sign Freighter sendiri, link sign per pihak berisi XDR+peran, decode
 menampilkan threshold + peringatan signer asing/preauth):
@@ -216,6 +269,10 @@ ada pengguna eksternal, kit outreach siap, belum ada pesan terkirim).
 
 ## Struktur
 
+- `src/keeper.js` + `scripts/keeper.mjs` — keeper submitter default
+  pre-signed (antrean XDR, dry-run, fee-bump opsional).
+- `src/identity.js` — binding handle↔public key per order (SEP-53),
+  `identityRoot` masuk terms hash + `titip:ident`.
 - `src/sponsored.js` — sponsored reserves CAP-33 + `openOrder` atomik.
 - `src/titip.js` — library: `createEscrow` (XLM/USDC + deadline),
   `buildTwoPhaseDefaults` (refund + auto-release pre-signed saat kunci), `disputeSplit`,
@@ -258,6 +315,12 @@ ada pengguna eksternal, kit outreach siap, belum ada pesan terkirim).
   (Freighter + decode XDR sebelum sign) dan tidak ada server Titip
   yang menerima kunci peserta; halaman statisnya sendiri tetap harus
   dipercaya/diperiksa seperti web app mana pun.
+- Keeper tidak menciptakan insentif baru: kalau semua pihak offline
+  dan tidak ada yang menjalankan keeper, default tetap menunggu
+  sampai ada yang men-submit (jendela validitasnya 30 hari sesudah
+  deadline). Binding identitas juga bukan verifikasi orang: ia
+  mengikat klaim handle ke kunci untuk satu order, tapi akun handle
+  palsu yang mirip nama tetap harus dikenali lewat kanal aslinya.
 - Cadangan minimum escrow disponsori arbiter (CAP-33, di atas);
   jalur v1 tanpa sponsor tetap ada untuk arbiter tanpa XLM, di sana
   buyer mengunci 5,01 XLM dan kembali utuh saat penutupan.
