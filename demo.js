@@ -23,19 +23,19 @@ console.log("2. Buyer kunci 20 USDC ke escrow 2-dari-3, deadline 3 hari...");
 const deadlineUnix = Math.floor(Date.now() / 1000) + 3 * 24 * 3600;
 const escrow = await titip.createEscrow({
   buyer, sellerPublicKey: seller.publicKey(), arbiterPublicKey: arbiter.publicKey(),
-  amount: "20", asset: USDC_TESTNET, orderId: "HP-SECOND-001", deadlineUnix,
+  amount: "20", asset: USDC_TESTNET, orderId: "HP-SECOND-001", deadlineUnix, confirmDeadlineUnix: deadlineUnix + 3*24*3600, description: "HP second",
 });
 console.log("   Escrow:", escrow.escrowPublicKey, "\n   Tx    :", escrow.url);
 const confirmDeadlineUnix = deadlineUnix + 3 * 24 * 3600;
-const refunds = await titip.buildTwoPhaseRefunds({
+const defaults = await titip.buildTwoPhaseDefaults({
   escrowPublicKey: escrow.escrowPublicKey, buyerPublicKey: buyer.publicKey(),
   arbiterPublicKey: arbiter.publicKey(), amount: "20", asset: USDC_TESTNET,
-  shipDeadlineUnix: deadlineUnix, confirmDeadlineUnix,
+  sellerPublicKey: seller.publicKey(), shipDeadlineUnix: deadlineUnix, confirmDeadlineUnix,
   allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-  dataNames: ["titip:order", "titip:deadline"], signers: [buyer, arbiter],
+  signers: [buyer, arbiter],
 });
-console.log("   Dua refund pre-signed siap sejak kunci dana (seq",
-  refunds.phase1.sequence, "dan", refunds.phase2.sequence + ").");
+console.log("   Refund fase-1 + auto-release fase-2 pre-signed sejak kunci dana (seq",
+  defaults.phase1Refund.sequence, "dan", defaults.phase2AutoRelease.sequence + ").");
 
 console.log("3. Seller kirim: hash resi lewat escrow, refund fase-1 hangus...");
 const { proof, note } = await titip.confirmShipment({
@@ -44,8 +44,7 @@ const { proof, note } = await titip.confirmShipment({
   seller, arbiter, buyerPublicKey: buyer.publicKey(), amount: "20",
   asset: USDC_TESTNET, confirmDeadlineUnix,
   allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-  dataNames: ["titip:order", "titip:deadline"],
-  prebuiltRefundPhase2: refunds.phase2,
+  prebuiltAutoRelease: defaults.phase2AutoRelease,
 });
 console.log("   SHA-256 terikat order+escrow:", proof.digest, "\n   Tx     :", proof.url);
 console.log("  ", note);
@@ -56,7 +55,7 @@ const release = await titip.release({
   amount: "20", asset: USDC_TESTNET, feeBps: 100, arbiterPublicKey: arbiter.publicKey(),
   mergeDestination: buyer.publicKey(), signers: [buyer, seller],
   allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-  dataNames: ["titip:order", "titip:deadline", "titip:resi"],
+  
 });
 console.log("   Tx:", release.url);
 console.log(`   Seller ${await titip.assetBalance(seller.publicKey(), USDC_TESTNET)} USDC, ` +

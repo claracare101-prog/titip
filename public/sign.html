@@ -30,9 +30,12 @@ let signed = "", alamat = "";
 const $ = (id) => document.getElementById(id);
 const PASSPHRASE = "Test SDF Network ; September 2015";
 async function freighter() {
-  if (!window.freighterApi) throw new Error(
+  // Ekstensi Freighter menyuntikkan API-nya ke halaman; nama global
+  // berbeda antar versi, terima keduanya.
+  const api = window.freighterApi || window.freighter;
+  if (!api) throw new Error(
     "Freighter tidak terdeteksi. Pasang ekstensi Freighter, buat akun testnet, muat ulang halaman.");
-  return window.freighterApi;
+  return api;
 }
 $("hubung").onclick = async () => {
   try {

@@ -13,13 +13,19 @@ multisig** (buyer, seller, arbiter; master key weight 0), shipping
 proof is anchored as a SHA-256 hash on-chain, and release or refund
 needs any two of the three signatures. Prices settle in Circle USDC
 (trustline in the same transaction that locks the escrow), the
-arbiter's 1% fee is split automatically on release. Both refunds are
+arbiter's 1% fee is split automatically on release. Both defaults are
 signed by buyer+arbiter at lock time, before the seller moves: phase 1
-(sequence S+1, ship deadline) returns the money if the seller never
+(sequence S+1, ship deadline) refunds the buyer if the seller never
 ships; the shipment proof consumes that same sequence, voiding phase 1,
-and phase 2 (sequence S+2, confirmation deadline) returns the money if
-the buyer then goes silent — nobody has to come back online for the
-money to come home. Anyone can submit either refund after its
+and phase 2 (sequence S+2, confirmation deadline) auto-releases to the
+seller if the buyer then goes silent — silence pays the seller, as in
+normal escrow, and a buyer who objects must dispute before that
+deadline. Deadlines are economic defaults, not absolute enforcement:
+any two of the three can always move funds (that is what 2-of-3
+means), so collusion between seller and a fake arbiter the seller
+supplied is not solved by multisig alone — the buyer must choose the
+arbiter, ideally from a known community admin, never accept the
+seller's. Anyone can submit either refund after its
 deadline; the network rejects it before. Rekber is not a new behaviour
 to teach: it has run since ~2006 on Kaskus forums, automated providers
 already charge ~1%, and the documented failure mode is the holder
@@ -60,18 +66,19 @@ Titip memindahkan pola rekber yang sama ke Stellar, tanpa custodian:
 - Barang diterima: dana rilis ke seller dengan 2 tanda tangan, **fee
   arbiter 1% terpotong otomatis** di transaksi yang sama.
 - **Dua fase deadline, dua-duanya pre-signed saat kunci dana.**
-  Buyer+arbiter menandatangani kedua refund sekaligus sebelum seller
-  bergerak, jadi syarat order terkunci di muka. Fase kirim (sequence
-  escrow S+1, timebounds Stellar): seller tidak kirim sampai deadline,
-  siapa pun bisa submit refund itu, sebelum deadline jaringan
-  menolaknya. Begitu seller kirim, hash bukti di-anchor *lewat akun
-  escrow* (seller+arbiter) memakai sequence yang sama — refund fase-1
-  otomatis hangus, buyer tidak bisa refund barang yang sudah dikirim.
-  Fase konfirmasi (sequence S+2): buyer diam saja sampai deadline
-  konfirmasi, uang tetap kembali tanpa buyer perlu online atau tanda
-  tangan lagi; arbiter yang sudah memverifikasi resi bisa rilis
-  bersama seller sebelum deadline itu. Hash bukti terikat
-  order+escrow, tidak bisa dipakai ulang.
+  Buyer+arbiter menandatangani kedua default sekaligus sebelum seller
+  bergerak, jadi syarat order terkunci di muka (hash syarat lengkap —
+  harga, fee, dua deadline, deskripsi — juga on-chain). Fase kirim
+  (sequence escrow S+1, timebounds Stellar): seller tidak kirim sampai
+  deadline, siapa pun bisa submit refund itu, sebelum deadline
+  jaringan menolaknya. Begitu seller kirim, hash bukti di-anchor
+  *lewat akun escrow* (seller+arbiter) memakai sequence yang sama —
+  refund fase-1 otomatis hangus. Fase konfirmasi (sequence S+2):
+  auto-release ke seller; buyer diam sesudah barang dikirim = seller
+  dibayar, seperti escrow normal. Buyer keberatan harus sengketa
+  sebelum deadline konfirmasi (tx sengketa memakai sequence yang sama
+  dan menghanguskan auto-release; pembagian parsial tersedia lewat
+  `disputeSplit`). Hash bukti terikat order+escrow.
 - Akun escrow ditutup sekalian, cadangan minimumnya ikut tersapu —
   tidak ada XLM nyangkut.
 
@@ -125,18 +132,19 @@ Run 12 Des 2026, semua bisa diverifikasi publik:
   https://stellar.expert/explorer/testnet/tx/065c7c978d80fce6624d909b5680f31f7440b815ec4755367badf4468a2afecd
 - Bukti kirim lewat escrow membatalkan refund fase-1 (uji dua fase):
   https://stellar.expert/explorer/testnet/tx/4118b92d98403618f3cab18ee02c15aa15a8abb878625fdf4b93a743c4a13edc
-  lalu refund fase-2 sesudah deadline-konfirmasi:
+  lalu refund fase-2 desain lama sesudah deadline-konfirmasi:
   https://stellar.expert/explorer/testnet/tx/61f598b551fa217b4acc4e64273ed484b13b5f342493b0aaad666ac3c0474cbf
-- Dua refund pre-signed sejak kunci dana (uji 12 Des malam): bukti
-  kirim https://stellar.expert/explorer/testnet/tx/2d39dcdcfaf5bd4c12e5b9af9cc7571bab8fbf26c6c55e51d3f5eb79ff7c78e2
-  menghanguskan refund fase-1, refund fase-2 jalan sesudah deadline
-  konfirmasi tanpa tanda tangan buyer baru:
-  https://stellar.expert/explorer/testnet/tx/b249cb62f91af6feaeb99b8efebbc8981cfc197c71d244aede35562a38078554
+- Default pre-signed sejak kunci dana (uji 12 Des malam): bukti
+  kirim menghanguskan refund fase-1; desain final membalik fase-2
+  jadi auto-release ke seller (buyer diam = seller dibayar): bukti
+  https://stellar.expert/explorer/testnet/tx/d5295cfb82d4a0a6d8eeb371989e3dea0b0ac30743e7fbd2094163c05f655be9
+  auto-release sesudah deadline konfirmasi, seller 19,8 + fee 0,2:
+  https://stellar.expert/explorer/testnet/tx/5a8819631a2ce658910096d20059b19bd8b101d502649727ee08c4e134862850
 
 ## Struktur
 
 - `src/titip.js` — library: `createEscrow` (XLM/USDC + deadline),
-  `buildTwoPhaseRefunds` (dua refund pre-signed saat kunci),
+  `buildTwoPhaseDefaults` (refund + auto-release pre-signed saat kunci), `disputeSplit`,
   `confirmShipment`, `release` (fee arbiter), `refund`, `addTrustline`,
   `decodeXdr` (periksa isi transaksi sebelum tanda tangan).
 - `public/sign.html` (`/sign`) — tanda tangan wallet asli via
@@ -154,12 +162,17 @@ Run 12 Des 2026, semua bisa diverifikasi publik:
 - Keputusan sengketa (siapa yang benar) tetap manusiawi di luar
   rantai; Titip hanya memastikan dana tidak bisa bergerak sepihak
   dan bukti punya timestamp. Arbiter tetap perlu dipercaya soal
-  penilaian, tidak lagi soal memegang uang.
+  penilaian, tidak lagi soal memegang uang. Kolusi dua pihak —
+  seller + arbiter palsu pilihannya sendiri — TIDAK diselesaikan
+  multisig: buyer wajib memilih arbiter sendiri (admin komunitas
+  yang dikenal), jangan terima arbiter dari seller. Deadline adalah
+  default ekonomi, bukan penegakan mutlak: dua dari tiga pihak
+  selalu bisa bergerak kapan pun.
 - UI demo memegang kunci sesaat di server lokal supaya alurnya bisa
   diklik; produk aslinya tiap pihak tanda tangan dari wallet sendiri
   lewat halaman `/sign` (Freighter + decode XDR sebelum sign), server
   tidak memegang kunci.
-- Cadangan minimum akun escrow (5,0 XLM untuk USDC+deadline+2 slot
-  bukti: 10 subentry × 0,5 XLM) harus ikut dikunci buyer dan kembali
+- Cadangan minimum akun escrow (5,01 XLM untuk USDC+deadline+terms+resi:
+  10 subentry × 0,5 XLM + buffer fee) harus ikut dikunci buyer dan kembali
   utuh saat penutupan. Di mainnet ini biaya modal sementara yang
   nyata, bukan fee yang hilang.

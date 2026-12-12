@@ -41,27 +41,26 @@ const routes = {
     const escrow = await titip.createEscrow({
       buyer: s.buyer, sellerPublicKey: s.seller.publicKey(),
       arbiterPublicKey: s.arbiter.publicKey(), amount: "20",
-      asset: USDC_TESTNET, orderId, deadlineUnix,
+      asset: USDC_TESTNET, orderId, deadlineUnix, confirmDeadlineUnix, description: "HP second, kirim antar kota",
     });
     // Dua refund pre-signed buyer+arbiter sekaligus saat kunci:
     // fase-1 deadline kirim, fase-2 (seq+2) deadline konfirmasi.
     // Sesudah ini tidak ada yang perlu online agar uang kembali.
-    const refunds = await titip.buildTwoPhaseRefunds({
+    const defaults = await titip.buildTwoPhaseDefaults({
       escrowPublicKey: escrow.escrowPublicKey, buyerPublicKey: s.buyer.publicKey(),
       arbiterPublicKey: s.arbiter.publicKey(), amount: "20", asset: USDC_TESTNET,
-      shipDeadlineUnix: deadlineUnix, confirmDeadlineUnix,
+      sellerPublicKey: s.seller.publicKey(), shipDeadlineUnix: deadlineUnix, confirmDeadlineUnix,
       allSignerPublicKeys: [s.buyer.publicKey(), s.seller.publicKey(), s.arbiter.publicKey()],
-      dataNames: ["titip:order", "titip:deadline"], signers: [s.buyer, s.arbiter],
+      signers: [s.buyer, s.arbiter],
     });
     Object.assign(s, { escrow, orderId, deadlineUnix, confirmDeadlineUnix,
-      refunds, refundXdr: refunds.phase1.xdr, step: "terkunci" });
+      defaults, refundXdr: defaults.phase1Refund.xdr, step: "terkunci" });
     return { step: s.step, escrow, deadlineUnix, confirmDeadlineUnix,
-      refundPhase1Xdr: refunds.phase1.xdr, refundPhase2Xdr: refunds.phase2.xdr,
+      refundPhase1Xdr: defaults.phase1Refund.xdr, autoReleasePhase2Xdr: defaults.phase2AutoRelease.xdr,
       balances: await balances() };
   },
-  // 3. Seller anchor hash resi di akunnya sendiri.
-  // Bukti lewat escrow (seller+arbiter): refund fase-1 hangus,
-  // refund fase-2 deadline-konfirmasi diterbitkan.
+  // 3. Bukti lewat escrow (seller+arbiter): refund fase-1 hangus,
+  // auto-release fase-2 pre-signed yang berlaku.
   async proof({ proofText = "JNE-REG-8829104471, foto paket + nomor seri" } = {}) {
     if (!s || s.step !== "terkunci") throw new Error("kunci dana dulu");
     const { proof, note } = await titip.confirmShipment({
@@ -69,13 +68,12 @@ const routes = {
       seller: s.seller, arbiter: s.arbiter, buyerPublicKey: s.buyer.publicKey(),
       amount: "20", asset: USDC_TESTNET, confirmDeadlineUnix: s.confirmDeadlineUnix,
       allSignerPublicKeys: [s.buyer.publicKey(), s.seller.publicKey(), s.arbiter.publicKey()],
-      dataNames: ["titip:order", "titip:deadline"],
-      prebuiltRefundPhase2: s.refunds.phase2,
+      prebuiltAutoRelease: s.defaults.phase2AutoRelease,
     });
     // Refund fase-1 hangus; yang berlaku sekarang fase-2 pre-signed.
-    s.refundXdr = s.refunds.phase2.xdr;
+    s.refundXdr = s.defaults.phase2AutoRelease.xdr;
     s.step = "terkirim";
-    return { step: s.step, proof, note, refundPhase2Xdr: s.refundXdr,
+    return { step: s.step, proof, note, autoReleasePhase2Xdr: s.refundXdr,
       confirmDeadlineUnix: s.confirmDeadlineUnix, balances: await balances() };
   },
   // 4a. Barang sampai: rilis, seller 19,8 USDC, arbiter fee 0,2 USDC.
@@ -87,7 +85,7 @@ const routes = {
       arbiterPublicKey: s.arbiter.publicKey(), mergeDestination: s.buyer.publicKey(),
       signers: [s.buyer, s.seller],
       allSignerPublicKeys: [s.buyer.publicKey(), s.seller.publicKey(), s.arbiter.publicKey()],
-      dataNames: s.step === "terkirim" ? ["titip:order", "titip:deadline", "titip:resi"] : ["titip:order", "titip:deadline"],
+      
     });
     s.step = "selesai";
     return { step: s.step, release, balances: await balances() };

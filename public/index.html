@@ -46,7 +46,7 @@
     <div class="harga"><span>Fee arbiter (1%, otomatis saat rilis)</span><b>0,20 USDC</b></div>
     <div class="harga"><span>Seller terima</span><b>19,80 USDC</b></div>
     <div class="harga"><span>Deadline kirim (fase-1)</span><b>3 menit (demo) — seller tidak kirim, refund pre-signed jalan sendiri</b></div>
-    <div class="harga"><span>Deadline konfirmasi (fase-2)</span><b>+3 menit — buyer diam, refund fase-2 pre-signed jalan sendiri</b></div>
+    <div class="harga"><span>Deadline konfirmasi (fase-2)</span><b>+3 menit — buyer diam, auto-release ke seller jalan sendiri</b></div>
 
     <ol class="langkah" id="langkah">
       <li class="aktif"><b>Siapkan tiga akun testnet</b> dan buyer tukar
@@ -55,11 +55,12 @@
       <li><b>Buyer kunci 20 USDC</b> ke escrow 2-dari-3. Refund deadline
         ditandatangani di muka — seller tidak kirim, uang balik tanpa
         perlu arbiter online.<br>
-        <button data-api="lock" disabled>Kunci dana + dua refund pre-signed</button></li>
+        <button data-api="lock" disabled>Kunci dana + dua default pre-signed</button></li>
       <li><b>Seller kirim barang</b>: hash resi lewat akun escrow —
         refund fase-1 otomatis hangus (sequence terpakai), yang berlaku
-        tinggal refund fase-2 yang sudah pre-signed sejak kunci dana.
-        Buyer tidak perlu online lagi.<br>
+        tinggal auto-release fase-2 pre-signed sejak kunci dana:
+        buyer diam = seller dibayar; buyer keberatan = sengketa
+        sebelum deadline konfirmasi.<br>
         <button data-api="proof" disabled>Kirim + anchor bukti</button></li>
       <li><b>Barang sampai</b> — rilis ke seller, fee arbiter terpotong
         otomatis. Atau biarkan deadline lewat dan jalankan refund.<br>
@@ -118,7 +119,7 @@ function tampil(data) {
     const p = document.createElement("p"); p.textContent = data.note;
     document.getElementById("bukti").appendChild(p);
   }
-  for (const k of ["refundPhase1Xdr","refundPhase2Xdr"]) {
+  for (const k of ["refundPhase1Xdr","autoReleasePhase2Xdr"]) {
     if (data[k]) {
       const p = document.createElement("p"); p.className = "tx";
       p.textContent = k + " (pre-signed, siapa pun bisa submit sesudah deadline): " + data[k];
