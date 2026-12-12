@@ -29,7 +29,6 @@ await assert.rejects(
     amountXlm: "10",
     signers: [arbiter],
     allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-    dataNames: ["titip:order"],
   }),
   /tx gagal/,
 );
@@ -44,7 +43,6 @@ const refund = await titip.refund({
   mergeDestination: buyer.publicKey(),
   signers: [buyer, arbiter],
   allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-  dataNames: ["titip:order"],
 });
 const after = Number(await titip.balance(buyer.publicKey()));
 assert.ok(after - before > 13.9, `buyer harus menerima harga+cadangan, dapat ${after - before}`);

@@ -6,7 +6,7 @@
   "scripts": {
     "demo": "node demo.js",
     "ui": "node server.js",
-    "test": "node test/unit.test.js && node test/refund.test.js && node test/usdc-deadline.test.js && node test/two-phase.test.js"
+    "test": "node test/unit.test.js && node test/refund.test.js && node test/usdc-deadline.test.js && node test/two-phase.test.js && node test/dispute.test.js"
   },
   "keywords": [
     "stellar",

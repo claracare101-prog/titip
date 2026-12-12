@@ -27,7 +27,6 @@ const release = await titip.release({
   amount: "20", asset: USDC_TESTNET, feeBps: 100, arbiterPublicKey: arbiter.publicKey(),
   mergeDestination: buyer.publicKey(), signers: [buyer, seller],
   allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-  dataNames: ["titip:order"],
 });
 console.log("release:", release.url, "fee:", release.feeAmount);
 assert.equal(await titip.assetBalance(seller.publicKey(), USDC_TESTNET), "19.8000000");
@@ -44,8 +43,7 @@ const esc2 = await titip.createEscrow({
 const preSigned = await titip.buildDeadlineRefund({
   escrowPublicKey: esc2.escrowPublicKey, buyerPublicKey: buyer.publicKey(),
   arbiterPublicKey: arbiter.publicKey(), amount: "10", deadlineUnix,
-  allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-  dataNames: ["titip:order", "titip:deadline"], signers: [buyer, arbiter],
+  allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()], signers: [buyer, arbiter],
 });
 await assert.rejects(titip.submitXdr(preSigned.xdr), /tx_too_early|tx gagal/);
 console.log("OK: refund deadline ditolak sebelum waktunya");
