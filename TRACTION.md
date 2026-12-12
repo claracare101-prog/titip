@@ -3,6 +3,19 @@
 Status 12 Des 2026: produk live di
 https://claracare101-prog.github.io/titip-app/ (testnet), belum ada
 pengguna eksternal. Outreach pertama terkirim 12 Des 2026: pilot call publik https://github.com/claracare101-prog/titip/issues/1 (belum ada balasan/pilot selesai saat dicatat).
+
+## Log outreach nyata
+
+| Waktu (WIB) | Kanal | Isi | Bukti |
+|---|---|---|---|
+| 12 Des 2026 (issue dibuat 23:37 WIB) | GitHub issue #1 repo ini | Pilot call publik cari arbiter rekber | https://github.com/claracare101-prog/titip/issues/1 — dicek ulang 12 Des 23:43 WIB: masih terbuka, 0 komentar balasan sebelum update kami |
+| 12 Des 2026 23:43 WIB | X @Meganxyz_ standalone via IFTTT (`post_new_tweet`, akun terhubung Meganxyz_) | "Rekber tapi perantaranya nggak pegang uang sendirian. Itu Titip: escrow 2-dari-3 di Stellar testnet (buyer, seller, arbiter). Cari 3 admin rekber buat pilot gratis 15 menit, tanpa uang nyata." + link demo + link issue #1 | IFTTT run_id `4fb23b89102d47d1828b655f48626257`, status success, activity feed event `12fc48e0f8494bb89a4255f0de30de08` 12 Des 23:43 Asia/Jakarta. URL tweet tidak dikembalikan IFTTT dan belum terindeks saat dicatat — jangan karang URL/status ID |
+| 12 Des 2026 23:44 WIB | Komentar issue #1 | Update: pilot call diposting di X, status tetap 0 peserta eksternal | https://github.com/claracare101-prog/titip/issues/1#issuecomment-7655812268 |
+
+Kanal yang dinilai dan DITOLAK 12 Des 2026:
+- Repo/komunitas Stellar Indonesia di GitHub (`salvazka/workshop-Blockdev-Stellar-Indonesia` terakhir update Okt 2025, `kailopay/kailo-web` situs marketing, repo resmi `stellar/*` untuk protokol/SDK/dokumentasi): tidak ada tempat diskusi publik yang pantas untuk rekrut pilot; membuka issue promosi di repo orang = spam.
+- Threads/Instagram/Facebook Clara Care: kanal konten persona Clara, audiensnya bukan admin rekber/builder; post escrow di sana merusak konsistensi brand dan tidak menjangkau arbiter. Tidak dipakai.
+- DM massal, spam grup, login X/Discord langsung, bot: dilarang, tidak dilakukan.
 Traction yang diklaim di submit hanya yang terbukti: deploy publik,
 tx testnet publik, repo publik. Di bawah ini saluran pilot yang siap
 dieksekusi, bukan hasil. Runbook + log pilot: `PILOT.md`.

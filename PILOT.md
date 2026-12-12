@@ -150,6 +150,18 @@ tidak diulang kalau tidak dibalas, catat tanggal kirim di log:
 3. **Pilot call publik** — issue #1 repo ini, sudah terbuka
    12 Des 2026, dipantau; belum ada komentar/peserta.
 
+## Log outreach terkirim (bukan peserta, bukan traction)
+
+| Waktu (WIB) | Kanal | Bukti |
+|---|---|---|
+| 12 Des 2026 23:43 | X @Meganxyz_ standalone via IFTTT, pilot call + link demo + issue #1, jujur testnet/tanpa uang nyata | IFTTT run_id `4fb23b89102d47d1828b655f48626257` success; activity event `12fc48e0f8494bb89a4255f0de30de08`. URL tweet tidak dikembalikan IFTTT |
+| 12 Des 2026 23:44 | Komentar update issue #1 (sebelumnya 0 balasan) | https://github.com/claracare101-prog/titip/issues/1#issuecomment-7655812268 |
+
+Ditolak 12 Des 2026: issue promosi di repo Stellar Indonesia/resmi
+(tidak ada forum diskusi pilot yang pantas = spam), dan kanal Clara
+Care Threads/Instagram/Facebook (brand persona, audiens salah).
+Detail + teks post: `TRACTION.md`.
+
 ## Log pilot (satu-satunya sumber klaim traction)
 
 | Tanggal | Peran peserta (tanpa data pribadi) | Order | Tx hash publik | Hasil | Mau order kedua? | Kutipan (izin?) |
