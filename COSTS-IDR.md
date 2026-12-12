@@ -104,3 +104,25 @@ Assumptions, explicit because several inputs are unproven:
   column B is arithmetic on an unproven ramp. Closing that gap (in-app
   verification, a published network list, or a Stellar anchor/SEP-24
   partner) matters more than shaving basis points.
+
+## 4. Update 13 Dec 2026 — a Stellar-native IDR anchor exists, on testnet
+
+lolipay describes itself as a peer-to-peer IDR ⇄ USDC-on-Stellar ramp:
+SEP-1/10/12/24, per-trade Soroban escrow, rupiah leg settled directly
+between user and a staked liquidity provider over bank transfer / QRIS /
+e-wallet (https://lolipay.app/anchor, accessed 13 Dec 2026). Its own
+integration page states the network passphrase is the Stellar **test**
+network, the published asset status is `test`, and `is_asset_anchored`
+is `false`. So this does **not** close §1: no licensed mainnet IDR ramp
+is proven, and nobody should pay real rupiah for testnet USDC.
+
+What it does change is the integration shape. A SEP-24 anchor with the
+same testnet USDC issuer Titip already uses means a future mainnet
+version has a standard ramp interface to plug into — deposit/withdraw
+interactive flows inside the same wallet session — instead of sending
+users to an exchange and hoping the network list includes Stellar.
+Gates before any real use: mainnet deployment, published fees/limits,
+Indonesian licensing status of the operator and its liquidity
+providers, and a completed small-value round trip verified on-chain.
+Until then Titip's honest claim stays: testnet ramp in-app, rupiah
+ramp not connected.

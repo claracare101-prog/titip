@@ -91,7 +91,7 @@ On-chain proof for every claim above: [PROOF.md](PROOF.md).
 ## Honest limits
 
 - **Testnet only, unaudited, not mainnet-ready.** Threat model, collusion/issuer-freeze/keeper-liveness limits: [SECURITY.md](SECURITY.md). Zero external users
-  so far; the pilot ([PILOT.md](PILOT.md), [TRACTION.md](TRACTION.md))
+  so far; the pilot ([PILOT.md](PILOT.md), [ARBITER-PILOT.md](ARBITER-PILOT.md), [TRACTION.md](TRACTION.md))
   is how that changes. Mainnet gates — audit, licensed IDR ramp,
   legal opinion, keeper uptime, arbiter identity — are listed with
   pass conditions in [MAINNET.md](MAINNET.md).
