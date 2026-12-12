@@ -26,20 +26,29 @@ const escrow = await titip.createEscrow({
   amount: "20", asset: USDC_TESTNET, orderId: "HP-SECOND-001", deadlineUnix,
 });
 console.log("   Escrow:", escrow.escrowPublicKey, "\n   Tx    :", escrow.url);
-await titip.buildDeadlineRefund({
+const confirmDeadlineUnix = deadlineUnix + 3 * 24 * 3600;
+const refunds = await titip.buildTwoPhaseRefunds({
   escrowPublicKey: escrow.escrowPublicKey, buyerPublicKey: buyer.publicKey(),
-  arbiterPublicKey: arbiter.publicKey(), amount: "20", asset: USDC_TESTNET, deadlineUnix,
+  arbiterPublicKey: arbiter.publicKey(), amount: "20", asset: USDC_TESTNET,
+  shipDeadlineUnix: deadlineUnix, confirmDeadlineUnix,
   allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
   dataNames: ["titip:order", "titip:deadline"], signers: [buyer, arbiter],
 });
-console.log("   Refund deadline pre-signed siap (jalan sendiri sesudah deadline).");
+console.log("   Dua refund pre-signed siap sejak kunci dana (seq",
+  refunds.phase1.sequence, "dan", refunds.phase2.sequence + ").");
 
-console.log("3. Seller anchor hash resi...");
-const proof = await titip.anchorOwnProof({
-  account: seller, label: "resi",
+console.log("3. Seller kirim: hash resi lewat escrow, refund fase-1 hangus...");
+const { proof, note } = await titip.confirmShipment({
+  escrowPublicKey: escrow.escrowPublicKey, orderId: "HP-SECOND-001",
   proofText: "JNE-REG-8829104471 dikirim, foto paket + nomor seri",
+  seller, arbiter, buyerPublicKey: buyer.publicKey(), amount: "20",
+  asset: USDC_TESTNET, confirmDeadlineUnix,
+  allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
+  dataNames: ["titip:order", "titip:deadline"],
+  prebuiltRefundPhase2: refunds.phase2,
 });
-console.log("   SHA-256:", proof.digest, "\n   Tx     :", proof.url);
+console.log("   SHA-256 terikat order+escrow:", proof.digest, "\n   Tx     :", proof.url);
+console.log("  ", note);
 
 console.log("4. Barang sampai, rilis (fee arbiter 1% otomatis)...");
 const release = await titip.release({
@@ -47,7 +56,7 @@ const release = await titip.release({
   amount: "20", asset: USDC_TESTNET, feeBps: 100, arbiterPublicKey: arbiter.publicKey(),
   mergeDestination: buyer.publicKey(), signers: [buyer, seller],
   allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-  dataNames: ["titip:order", "titip:deadline"],
+  dataNames: ["titip:order", "titip:deadline", "titip:resi"],
 });
 console.log("   Tx:", release.url);
 console.log(`   Seller ${await titip.assetBalance(seller.publicKey(), USDC_TESTNET)} USDC, ` +

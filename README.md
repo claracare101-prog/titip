@@ -13,10 +13,20 @@ multisig** (buyer, seller, arbiter; master key weight 0), shipping
 proof is anchored as a SHA-256 hash on-chain, and release or refund
 needs any two of the three signatures. Prices settle in Circle USDC
 (trustline in the same transaction that locks the escrow), the
-arbiter's 1% fee is split automatically on release, and a refund
-signed in advance with a timebound deadline returns the money on its
-own if the seller never ships — anyone can submit it after the
-deadline, the network rejects it before. No contract to deploy, no
+arbiter's 1% fee is split automatically on release. Both refunds are
+signed by buyer+arbiter at lock time, before the seller moves: phase 1
+(sequence S+1, ship deadline) returns the money if the seller never
+ships; the shipment proof consumes that same sequence, voiding phase 1,
+and phase 2 (sequence S+2, confirmation deadline) returns the money if
+the buyer then goes silent — nobody has to come back online for the
+money to come home. Anyone can submit either refund after its
+deadline; the network rejects it before. Rekber is not a new behaviour
+to teach: it has run since ~2006 on Kaskus forums, automated providers
+already charge ~1%, and the documented failure mode is the holder
+running off or being fake — see MARKET.md for sourced market and
+competitor detail (Escrow.com 2.6% min $50; Trustless Work is a Soroban
+escrow-as-a-service at 0.3% protocol fee, built for platforms, not for
+the community admin who already arbitrates these deals). No contract to deploy, no
 server holding keys, native Stellar operations only. Run it:
 `npm install && npm run demo` (fresh testnet accounts, verifiable tx
 hashes) or `npm run ui` for the clickable order page at
@@ -49,16 +59,19 @@ Titip memindahkan pola rekber yang sama ke Stellar, tanpa custodian:
   yang sama dengan penguncian dana, jadi tidak ada escrow setengah jadi.
 - Barang diterima: dana rilis ke seller dengan 2 tanda tangan, **fee
   arbiter 1% terpotong otomatis** di transaksi yang sama.
-- **Dua fase deadline.** Fase kirim: refund ditandatangani di muka
-  (buyer+arbiter, timebounds Stellar) — seller tidak kirim sampai
-  deadline, siapa pun bisa submit refund itu, sebelum deadline
-  jaringan menolaknya. Begitu seller kirim, hash bukti di-anchor
-  *lewat akun escrow* (seller+arbiter): sequence escrow naik dan
-  refund fase-1 otomatis hangus, jadi buyer tidak bisa refund barang
-  yang sudah dikirim. Fase konfirmasi: refund pre-signed kedua
-  dengan deadline baru — buyer diam saja, uang tetap kembali;
-  arbiter yang sudah memverifikasi resi bisa rilis bersama seller.
-  Hash bukti terikat order+escrow, tidak bisa dipakai ulang.
+- **Dua fase deadline, dua-duanya pre-signed saat kunci dana.**
+  Buyer+arbiter menandatangani kedua refund sekaligus sebelum seller
+  bergerak, jadi syarat order terkunci di muka. Fase kirim (sequence
+  escrow S+1, timebounds Stellar): seller tidak kirim sampai deadline,
+  siapa pun bisa submit refund itu, sebelum deadline jaringan
+  menolaknya. Begitu seller kirim, hash bukti di-anchor *lewat akun
+  escrow* (seller+arbiter) memakai sequence yang sama — refund fase-1
+  otomatis hangus, buyer tidak bisa refund barang yang sudah dikirim.
+  Fase konfirmasi (sequence S+2): buyer diam saja sampai deadline
+  konfirmasi, uang tetap kembali tanpa buyer perlu online atau tanda
+  tangan lagi; arbiter yang sudah memverifikasi resi bisa rilis
+  bersama seller sebelum deadline itu. Hash bukti terikat
+  order+escrow, tidak bisa dipakai ulang.
 - Akun escrow ditutup sekalian, cadangan minimumnya ikut tersapu —
   tidak ada XLM nyangkut.
 
@@ -71,7 +84,14 @@ memegang kunci siapa pun. Semua operasi native Stellar
 
 Seller dan buyer di forum/Telegram/WhatsApp yang sekarang pakai rekber
 manual, dan rekber yang mau menawarkan escrow yang tidak bisa mereka
-bawa kabur sendiri — itu justru nilai jualnya ke pengguna.
+bawa kabur sendiri — itu justru nilai jualnya ke pengguna. Rekber
+bukan perilaku baru: lahir ~2006 di FJB Kaskus, provider otomatis
+sekarang mematok fee ~1% (Rekber.com, RekberPay, Escrow Indonesia),
+dan risiko terdokumentasinya adalah perantara kabur atau rekber palsu.
+Fee arbiter Titip 1% mengikuti harga pasar itu, bukan harga baru.
+Bukti pasar + perbandingan kompetitor (Escrow.com, Trustless Work,
+Zenland) ada di [MARKET.md](MARKET.md), tiap klaim ber-URL; tidak ada
+angka volume rekber terpublikasi, jadi kami tidak mengarang TAM.
 
 ## Cara run
 
@@ -107,27 +127,39 @@ Run 12 Des 2026, semua bisa diverifikasi publik:
   https://stellar.expert/explorer/testnet/tx/4118b92d98403618f3cab18ee02c15aa15a8abb878625fdf4b93a743c4a13edc
   lalu refund fase-2 sesudah deadline-konfirmasi:
   https://stellar.expert/explorer/testnet/tx/61f598b551fa217b4acc4e64273ed484b13b5f342493b0aaad666ac3c0474cbf
+- Dua refund pre-signed sejak kunci dana (uji 12 Des malam): bukti
+  kirim https://stellar.expert/explorer/testnet/tx/2d39dcdcfaf5bd4c12e5b9af9cc7571bab8fbf26c6c55e51d3f5eb79ff7c78e2
+  menghanguskan refund fase-1, refund fase-2 jalan sesudah deadline
+  konfirmasi tanpa tanda tangan buyer baru:
+  https://stellar.expert/explorer/testnet/tx/b249cb62f91af6feaeb99b8efebbc8981cfc197c71d244aede35562a38078554
 
 ## Struktur
 
 - `src/titip.js` — library: `createEscrow` (XLM/USDC + deadline),
-  `buildDeadlineRefund`, `confirmShipment` (dua fase deadline), `release` (fee arbiter),
-  `refund`, `addTrustline`.
+  `buildTwoPhaseRefunds` (dua refund pre-signed saat kunci),
+  `confirmShipment`, `release` (fee arbiter), `refund`, `addTrustline`,
+  `decodeXdr` (periksa isi transaksi sebelum tanda tangan).
+- `public/sign.html` (`/sign`) — tanda tangan wallet asli via
+  Freighter: hubungkan, cek alamat+jaringan, decode XDR, baru sign.
 - `demo.js` — demo CLI satu perintah. `server.js` + `public/` — UI
   order klik. `test/` — uji testnet sungguhan.
 
 ## Batas jujur
 
 - Ini testnet. USDC-nya USDC Circle testnet asli (issuer
-  GBBD47IF…FLA5); mainnet tinggal ganti issuer ke GA5ZSEJY…KZVN,
-  mekanismenya sama.
+  GBBD47IF…FLA5). Mekanisme yang sama jalan di mainnet (issuer
+  GA5ZSEJY…KZVN), tapi mainnet bukan sekadar ganti issuer: perlu
+  audit, ramp IDR↔USDC, dan kejelasan lisensi/penyelenggara lokal —
+  incumbent rekber menang di QRIS/VA/e-wallet hari ini.
 - Keputusan sengketa (siapa yang benar) tetap manusiawi di luar
   rantai; Titip hanya memastikan dana tidak bisa bergerak sepihak
   dan bukti punya timestamp. Arbiter tetap perlu dipercaya soal
   penilaian, tidak lagi soal memegang uang.
 - UI demo memegang kunci sesaat di server lokal supaya alurnya bisa
   diklik; produk aslinya tiap pihak tanda tangan dari wallet sendiri
-  (mis. Freighter), server tidak memegang kunci.
-- Cadangan minimum akun escrow (~3,5 XLM selama transaksi berjalan)
-  harus ikut dikunci buyer dan kembali saat penutupan. Di mainnet
-  ini biaya modal sementara yang nyata, bukan fee yang hilang.
+  lewat halaman `/sign` (Freighter + decode XDR sebelum sign), server
+  tidak memegang kunci.
+- Cadangan minimum akun escrow (5,0 XLM untuk USDC+deadline+2 slot
+  bukti: 10 subentry × 0,5 XLM) harus ikut dikunci buyer dan kembali
+  utuh saat penutupan. Di mainnet ini biaya modal sementara yang
+  nyata, bukan fee yang hilang.

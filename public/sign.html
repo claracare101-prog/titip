@@ -3,41 +3,87 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Titip — tanda tangan dari wallet sendiri</title>
 <style>body{font:16px/1.55 Georgia,serif;background:#f6f1e7;color:#26221c;margin:0}
-main{max-width:680px;margin:0 auto;padding:28px 18px}textarea{width:100%;height:130px;
-font:13px ui-monospace,monospace}button{font:600 15px Georgia,serif;background:#26221c;
-color:#f6f1e7;border:0;border-radius:4px;padding:10px 16px;cursor:pointer;margin:8px 8px 0 0}
-#hasil{white-space:pre-wrap;word-break:break-all;font:13px ui-monospace,monospace}</style></head>
+main{max-width:680px;margin:0 auto;padding:28px 18px}textarea{width:100%;height:110px;
+font:13px ui-monospace,monospace}input{width:100%;font:13px ui-monospace,monospace;padding:8px}
+button{font:600 15px Georgia,serif;background:#26221c;color:#f6f1e7;border:0;
+border-radius:4px;padding:10px 16px;cursor:pointer;margin:8px 8px 0 0}
+pre{white-space:pre-wrap;word-break:break-all;font:13px ui-monospace,monospace;
+background:#fffdf7;border:1px solid #d8cdb8;padding:12px}</style></head>
 <body><main>
 <h1>Tanda tangan sendiri.</h1>
 <p>Di produk asli tidak ada server yang memegang kunci. Tiap pihak —
-buyer, seller, arbiter — menerima XDR transaksi, memeriksa isinya,
-lalu tanda tangan dari wallet sendiri (Freighter). Halaman ini
-melakukan itu: tempel XDR, tanda tangan, kirim ke Horizon testnet.</p>
-<textarea id="xdr" placeholder="Tempel XDR transaksi di sini"></textarea><br>
+buyer, seller, arbiter — menerima XDR transaksi, <b>memeriksa isinya
+dulu</b>, lalu tanda tangan dari wallet sendiri (Freighter, testnet).
+Halaman ini tidak pernah melihat kunci siapa pun.</p>
+<p><button id="hubung">Hubungkan Freighter</button></p>
+<pre id="wallet">Wallet belum terhubung.</pre>
+<label>Alamat signer yang diharapkan (opsional, untuk cek salah akun)
+<input id="harap" placeholder="G..."></label>
+<label>XDR transaksi
+<textarea id="xdr" placeholder="Tempel XDR di sini"></textarea></label><br>
+<button id="periksa">Periksa isi XDR</button>
 <button id="tandatangan">Tanda tangan via Freighter</button>
 <button id="kirim">Kirim ke testnet</button>
-<p id="hasil"></p>
+<pre id="hasil"></pre>
 <script>
-let signed = "";
-const hasil = document.getElementById("hasil");
-document.getElementById("tandatangan").onclick = async () => {
-  const xdr = document.getElementById("xdr").value.trim();
-  if (!window.freighterApi) { hasil.textContent =
-    "Freighter tidak terdeteksi. Pasang ekstensi Freighter, buat akun testnet, lalu muat ulang halaman ini."; return; }
+let signed = "", alamat = "";
+const $ = (id) => document.getElementById(id);
+const PASSPHRASE = "Test SDF Network ; September 2015";
+async function freighter() {
+  if (!window.freighterApi) throw new Error(
+    "Freighter tidak terdeteksi. Pasang ekstensi Freighter, buat akun testnet, muat ulang halaman.");
+  return window.freighterApi;
+}
+$("hubung").onclick = async () => {
   try {
-    const r = await window.freighterApi.signTransaction(xdr, {
-      networkPassphrase: "Test SDF Network ; September 2015" });
-    signed = r.signedTxXdr || r;
-    hasil.textContent = "Sudah ditandatangani:\n" + signed;
-  } catch (e) { hasil.textContent = "Gagal: " + (e.message || e); }
+    const api = await freighter();
+    const akses = api.requestAccess ? await api.requestAccess() : await api.getAddress();
+    alamat = akses.address || akses;
+    let jaringan = "";
+    if (api.getNetwork) {
+      const n = await api.getNetwork();
+      jaringan = "\nJaringan wallet: " + (n.network || n) +
+        ((n.networkPassphrase && n.networkPassphrase !== PASSPHRASE)
+          ? " — BUKAN testnet, ganti jaringan di Freighter dulu!" : " (testnet, benar)");
+    }
+    $("wallet").textContent = "Terhubung: " + alamat + jaringan;
+  } catch (e) { $("wallet").textContent = "Gagal: " + (e.message || e); }
 };
-document.getElementById("kirim").onclick = async () => {
-  const xdr = signed || document.getElementById("xdr").value.trim();
-  const body = new URLSearchParams({ tx: xdr });
+$("periksa").onclick = async () => {
+  const xdr = $("xdr").value.trim();
+  try {
+    const r = await fetch("/api/decode", { method: "POST",
+      headers: {"content-type":"application/json"}, body: JSON.stringify({xdr}) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    const baris = ["Sumber: " + d.source, "Sequence: " + d.sequence,
+      "Tanda tangan sudah ada: " + d.signatures];
+    if (d.timeBounds) baris.push("Jendela waktu: " +
+      new Date(d.timeBounds.minTime*1000).toISOString() + " s/d " +
+      new Date(d.timeBounds.maxTime*1000).toISOString());
+    d.operations.forEach((op, i) => baris.push((i+1) + ". " + JSON.stringify(op)));
+    $("hasil").textContent = baris.join("\n");
+  } catch (e) { $("hasil").textContent = "Tidak bisa decode: " + (e.message || e); }
+};
+$("tandatangan").onclick = async () => {
+  try {
+    const api = await freighter();
+    if (!alamat) await $("hubung").onclick();
+    const harap = $("harap").value.trim();
+    if (harap && harap !== alamat) throw new Error(
+      "Alamat Freighter " + alamat + " tidak sama dengan signer yang diharapkan " + harap);
+    const r = await api.signTransaction($("xdr").value.trim(),
+      { networkPassphrase: PASSPHRASE, address: alamat });
+    signed = r.signedTxXdr || r;
+    $("hasil").textContent = "Sudah ditandatangani oleh " + alamat + ":\n" + signed;
+  } catch (e) { $("hasil").textContent = "Gagal: " + (e.message || e); }
+};
+$("kirim").onclick = async () => {
+  const xdr = signed || $("xdr").value.trim();
   const r = await fetch("https://horizon-testnet.stellar.org/transactions",
-    { method: "POST", body });
+    { method: "POST", body: new URLSearchParams({ tx: xdr }) });
   const data = await r.json();
-  hasil.textContent = r.ok
+  $("hasil").textContent = r.ok
     ? "Terkirim: https://stellar.expert/explorer/testnet/tx/" + data.hash
     : "Ditolak jaringan: " + JSON.stringify(data.extras?.result_codes || data);
 };

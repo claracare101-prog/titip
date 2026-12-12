@@ -45,7 +45,8 @@
     <div class="harga"><span>Harga barang</span><b>20,00 USDC</b></div>
     <div class="harga"><span>Fee arbiter (1%, otomatis saat rilis)</span><b>0,20 USDC</b></div>
     <div class="harga"><span>Seller terima</span><b>19,80 USDC</b></div>
-    <div class="harga"><span>Deadline kirim</span><b>3 menit (demo) — lewat itu refund jalan sendiri</b></div>
+    <div class="harga"><span>Deadline kirim (fase-1)</span><b>3 menit (demo) — seller tidak kirim, refund pre-signed jalan sendiri</b></div>
+    <div class="harga"><span>Deadline konfirmasi (fase-2)</span><b>+3 menit — buyer diam, refund fase-2 pre-signed jalan sendiri</b></div>
 
     <ol class="langkah" id="langkah">
       <li class="aktif"><b>Siapkan tiga akun testnet</b> dan buyer tukar
@@ -54,9 +55,12 @@
       <li><b>Buyer kunci 20 USDC</b> ke escrow 2-dari-3. Refund deadline
         ditandatangani di muka — seller tidak kirim, uang balik tanpa
         perlu arbiter online.<br>
-        <button data-api="lock" disabled>Kunci dana</button></li>
-      <li><b>Seller kirim barang</b>, hash resi di-anchor on-chain.<br>
-        <button data-api="proof" disabled>Anchor bukti kirim</button></li>
+        <button data-api="lock" disabled>Kunci dana + dua refund pre-signed</button></li>
+      <li><b>Seller kirim barang</b>: hash resi lewat akun escrow —
+        refund fase-1 otomatis hangus (sequence terpakai), yang berlaku
+        tinggal refund fase-2 yang sudah pre-signed sejak kunci dana.
+        Buyer tidak perlu online lagi.<br>
+        <button data-api="proof" disabled>Kirim + anchor bukti</button></li>
       <li><b>Barang sampai</b> — rilis ke seller, fee arbiter terpotong
         otomatis. Atau biarkan deadline lewat dan jalankan refund.<br>
         <button data-api="release" disabled>Rilis ke seller</button>
@@ -74,7 +78,9 @@
 
   <footer>Semua transaksi nyata di Stellar testnet — klik hash-nya,
   cek sendiri di stellar.expert. Kunci demo dibuat sesaat di server
-  lokal; produk aslinya tiap pihak tanda tangan dari wallet sendiri.</footer>
+  lokal; produk aslinya tiap pihak tanda tangan dari wallet sendiri —
+  coba halaman <a href="/sign">tanda tangan Freighter</a>: periksa isi
+  XDR dulu, baru sign, server tidak pernah memegang kunci.</footer>
 </main>
 <script>
 const urutan = ["start","lock","proof","release"];
@@ -107,6 +113,17 @@ function tampil(data) {
     document.getElementById("saldo").style.display = "block";
     for (const k of ["buyer","seller","arbiter"])
       document.getElementById("s-" + k).textContent = data.balances[k] + " USDC";
+  }
+  if (data.note) {
+    const p = document.createElement("p"); p.textContent = data.note;
+    document.getElementById("bukti").appendChild(p);
+  }
+  for (const k of ["refundPhase1Xdr","refundPhase2Xdr"]) {
+    if (data[k]) {
+      const p = document.createElement("p"); p.className = "tx";
+      p.textContent = k + " (pre-signed, siapa pun bisa submit sesudah deadline): " + data[k];
+      document.getElementById("bukti").appendChild(p);
+    }
   }
   for (const k of ["swap","escrow","proof","release","refund"]) {
     if (data[k]?.url) {

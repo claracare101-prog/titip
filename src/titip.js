@@ -19,6 +19,7 @@
 // memegang kunci siapa pun. Semua operasi native Stellar.
 
 import {
+  Account,
   Asset,
   BASE_FEE,
   Horizon,
@@ -95,8 +96,14 @@ export class Titip {
     }
   }
 
-  async buildTx(sourcePublicKey, operations, signers, { minTime = 0, maxTime = 0 } = {}) {
-    const account = await this.server.loadAccount(sourcePublicKey);
+  async buildTx(sourcePublicKey, operations, signers, { minTime = 0, maxTime = 0, sequenceOffset = 0 } = {}) {
+    const loaded = await this.server.loadAccount(sourcePublicKey);
+    // sequenceOffset: bangun tx untuk sequence masa depan yang bisa
+    // diprediksi (refund fase-2 = seq escrow + 2). Tx seperti itu hanya
+    // sah sesudah tepat satu tx escrow lain (bukti kirim) ter-submit.
+    const account = sequenceOffset
+      ? new Account(sourcePublicKey, (BigInt(loaded.sequenceNumber()) + BigInt(sequenceOffset)).toString())
+      : loaded;
     const builder = new TransactionBuilder(account, {
       fee: BASE_FEE,
       networkPassphrase: this.config.networkPassphrase,
@@ -117,8 +124,9 @@ export class Titip {
       throw new Error("buyer, seller, arbiter harus tiga akun berbeda — signer duplikat meruntuhkan 2-dari-3 jadi satu orang");
     if (!orderId || Buffer.byteLength(orderId) > 64)
       throw new Error("orderId wajib ada dan maks 64 byte");
-    const price = Number(amount ?? amountXlm);
-    if (!(price > 0)) throw new Error("amount harus positif");
+    const priceStroops = toStroops(amount ?? amountXlm);
+    if (priceStroops <= 0n) throw new Error("amount harus positif");
+    const price = fromStroops(priceStroops);
     if (deadlineUnix && deadlineUnix <= Math.floor(Date.now() / 1000))
       throw new Error("deadline harus di masa depan");
     // Cadangan minimum: (2 + 3 signer + data order/deadline + slot bukti
@@ -126,8 +134,11 @@ export class Titip {
     // cadangan dalam XLM; harga dibayar dalam asset pilihan (XLM/USDC).
     // Cadangan kembali ke buyer saat penutupan.
     const dataEntries = deadlineUnix ? 2 : 1;
-    const reserve = (2 + 3 + dataEntries + proofSlots + (asset.isNative() ? 0 : 1)) * 0.5;
-    const locked = (asset.isNative() ? price + reserve : reserve).toFixed(7);
+    // 0,5 XLM per subentry, integer stroop: USDC+deadline+2 slot bukti
+    // = (2+3+2+2+1) x 0,5 = 5,0 XLM cadangan, kembali saat penutupan.
+    const reserveStroops = BigInt(2 + 3 + dataEntries + proofSlots + (asset.isNative() ? 0 : 1)) * 5_000_000n;
+    const reserve = fromStroops(reserveStroops);
+    const locked = fromStroops(asset.isNative() ? priceStroops + reserveStroops : reserveStroops);
     const escrow = Keypair.random();
     const tx = await this.buildTx(
       buyer.publicKey(),
@@ -180,34 +191,14 @@ export class Titip {
                 source: buyer.publicKey(),
                 destination: escrow.publicKey(),
                 asset,
-                amount: price.toFixed(7),
+                amount: price,
               }),
             ]),
       ],
       [buyer, escrow],
     );
     const receipt = await this.submit(tx);
-    return { escrowPublicKey: escrow.publicKey(), lockedXlm: locked, reserveXlm: reserve, price: price.toFixed(7), asset: asset.isNative() ? 'XLM' : `${asset.getCode()}:${asset.getIssuer()}`, deadlineUnix, ...receipt };
-  }
-
-  // Anchor bukti (resi, foto serah terima, file hasil kerja) sebagai hash.
-  // Isi buktinya tetap di luar rantai; yang on-chain cuma sidik jarinya,
-  // cukup untuk membuktikan bukti itu sudah ada pada waktu tersebut.
-  async anchorProof({ escrowPublicKey, label, proofText, signers }) {
-    const digest = hashProof(proofText);
-    const tx = await this.buildTx(
-      escrowPublicKey,
-      [
-        Operation.manageData({
-          source: escrowPublicKey,
-          name: `titip:${label}`,
-          value: digest.slice(0, 64),
-        }),
-      ],
-      signers,
-    );
-    const receipt = await this.submit(tx);
-    return { digest, ...receipt };
+    return { escrowPublicKey: escrow.publicKey(), lockedXlm: locked, reserveXlm: reserve, price, asset: asset.isNative() ? 'XLM' : `${asset.getCode()}:${asset.getIssuer()}`, deadlineUnix, ...receipt };
   }
 
   // Tutup escrow ke satu tujuan dalam satu transaksi.
@@ -215,15 +206,15 @@ export class Titip {
   // tangan di tx ini yang mengesahkan), lalu threshold diturunkan ke 0,
   // data bukti dihapus, signer dilepas, dan accountMerge menyapu sisa
   // cadangan minimum ke tujuan yang sama. Tanpa urutan ini merge gagal
-  // (op_has_sub_entries) dan cadangan ~3,5 XLM nyangkut selamanya.
+  // (op_has_sub_entries) dan cadangan XLM nyangkut selamanya.
   // Anchor bukti di akun pihak yang mengirim bukti (seller/buyer),
   // cukup tanda tangannya sendiri — tidak perlu co-sign escrow.
   // Hash yang sama dirujuk di order; timestamp on-chain tetap sah.
   async anchorOwnProof({ account, label, proofText, orderId, escrowPublicKey }) {
     if (Buffer.byteLength(`titip:${label}`) > 64) throw new Error("label bukti kepanjangan");
-    const digest = orderId && escrowPublicKey
-      ? boundProofHash({ orderId, escrowPublicKey, proofText })
-      : hashProof(proofText);
+    if (!orderId || !escrowPublicKey)
+      throw new Error("bukti wajib terikat orderId+escrowPublicKey, hash bebas bisa dipakai ulang");
+    const digest = boundProofHash({ orderId, escrowPublicKey, proofText });
     const tx = await this.buildTx(account.publicKey(), [
       Operation.manageData({ name: `titip:${label}`, value: digest.slice(0, 64) }),
     ], [account]);
@@ -236,12 +227,13 @@ export class Titip {
   // turunkan threshold, hapus data, lepas trustline (saldo asset sudah
   // nol), lepas signer, accountMerge menyapu cadangan XLM ke buyer.
   closeOutOps({ escrowPublicKey, destination, mergeDestination, amount, asset, feeAmount = "0", arbiterPublicKey, allSignerPublicKeys, dataNames }) {
-    const net = (Number(amount) - Number(feeAmount)).toFixed(7);
-    if (Number(net) <= 0) throw new Error("fee arbiter memakan seluruh harga");
+    const netStroops = toStroops(amount) - toStroops(feeAmount);
+    if (netStroops <= 0n) throw new Error("fee arbiter memakan seluruh harga");
+    const net = fromStroops(netStroops);
     return [
       Operation.payment({ source: escrowPublicKey, destination, asset, amount: net }),
-      ...(Number(feeAmount) > 0
-        ? [Operation.payment({ source: escrowPublicKey, destination: arbiterPublicKey, asset, amount: Number(feeAmount).toFixed(7) })]
+      ...(toStroops(feeAmount) > 0n
+        ? [Operation.payment({ source: escrowPublicKey, destination: arbiterPublicKey, asset, amount: fromStroops(toStroops(feeAmount)) })]
         : []),
       Operation.setOptions({ source: escrowPublicKey, lowThreshold: 0, medThreshold: 0, highThreshold: 0 }),
       ...dataNames.map((name) => Operation.manageData({ source: escrowPublicKey, name, value: null })),
@@ -257,8 +249,8 @@ export class Titip {
     if (!price) {
       const acct = await this.server.loadAccount(escrowPublicKey);
       if (asset.isNative()) {
-        const bal = Number(acct.balances.find((b) => b.asset_type === "native").balance);
-        price = (bal - (2 + acct.subentry_count) * 0.5 - 0.0001).toFixed(7);
+        const bal = toStroops(acct.balances.find((b) => b.asset_type === "native").balance);
+        price = fromStroops(bal - BigInt(2 + acct.subentry_count) * 5_000_000n - 1_000n);
       } else {
         price = acct.balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer())?.balance;
         if (!price) throw new Error("escrow tidak memegang asset itu");
@@ -275,7 +267,7 @@ export class Titip {
     const ops = this.closeOutOps({ escrowPublicKey, destination, mergeDestination, amount: price, asset, feeAmount, arbiterPublicKey, allSignerPublicKeys, dataNames });
     const tx = await this.buildTx(escrowPublicKey, ops, signers);
     const receipt = await this.submit(tx);
-    return { ...receipt, price: Number(price).toFixed(7), feeAmount, netAmount: (Number(price) - Number(feeAmount)).toFixed(7) };
+    return { ...receipt, price: fromStroops(toStroops(price)), feeAmount, netAmount: fromStroops(toStroops(price) - toStroops(feeAmount)) };
   }
 
   // Deadline tanpa custodian: refund ditandatangani di muka oleh
@@ -285,15 +277,38 @@ export class Titip {
   // dan refund pre-signed ini otomatis hangus. Syaratnya: jangan ada
   // transaksi lain dari akun escrow sebelum deadline (bukti di-anchor
   // di akun seller/buyer sendiri, bukan di escrow).
-  async buildDeadlineRefund({ escrowPublicKey, buyerPublicKey, arbiterPublicKey, amount, asset = Asset.native(), deadlineUnix, allSignerPublicKeys, dataNames, signers = [] }) {
+  async buildDeadlineRefund({ escrowPublicKey, buyerPublicKey, arbiterPublicKey, amount, asset = Asset.native(), deadlineUnix, allSignerPublicKeys, dataNames, signers = [], sequenceOffset = 0 }) {
     const ops = this.closeOutOps({
       escrowPublicKey, destination: buyerPublicKey, mergeDestination: buyerPublicKey,
       amount, asset, feeAmount: "0", arbiterPublicKey, allSignerPublicKeys, dataNames,
     });
     const tx = await this.buildTx(escrowPublicKey, ops, signers, {
-      minTime: deadlineUnix, maxTime: deadlineUnix + 30 * 24 * 3600,
+      minTime: deadlineUnix, maxTime: deadlineUnix + 30 * 24 * 3600, sequenceOffset,
     });
-    return { xdr: tx.toXDR(), deadlineUnix };
+    return { xdr: tx.toXDR(), deadlineUnix, sequence: tx.sequence };
+  }
+
+  // Kedua refund ditandatangani buyer+arbiter SEKALIGUS saat dana
+  // dikunci, sebelum seller bergerak. Syarat order (dua deadline)
+  // terkunci di muka dan tidak bisa dinegosiasi ulang di tengah jalan:
+  //   fase-1 seq S+1, minTime deadline kirim. Seller tidak kirim ->
+  //     siapa pun submit sesudah deadline, buyer utuh kembali.
+  //   bukti kirim lewat escrow juga seq S+1 -> saling menghanguskan.
+  //   fase-2 seq S+2, minTime deadline konfirmasi. Hanya sah sesudah
+  //     bukti kirim mengonsumsi S+1. Buyer diam -> uang kembali tanpa
+  //     buyer perlu online/tanda tangan lagi; seller yang sudah kirim
+  //     dilindungi arbiter+seller yang bisa rilis sebelum deadline itu.
+  // Tidak ada pihak yang perlu dipercaya akan online sesudah kunci.
+  async buildTwoPhaseRefunds({ escrowPublicKey, buyerPublicKey, arbiterPublicKey, amount, asset = Asset.native(), shipDeadlineUnix, confirmDeadlineUnix, allSignerPublicKeys, dataNames, signers = [] }) {
+    if (!(confirmDeadlineUnix > shipDeadlineUnix))
+      throw new Error("deadline konfirmasi harus sesudah deadline kirim");
+    const base = { escrowPublicKey, buyerPublicKey, arbiterPublicKey, amount, asset, allSignerPublicKeys, signers };
+    const phase1 = await this.buildDeadlineRefund({ ...base, deadlineUnix: shipDeadlineUnix, dataNames });
+    const phase2 = await this.buildDeadlineRefund({
+      ...base, deadlineUnix: confirmDeadlineUnix, sequenceOffset: 1,
+      dataNames: [...dataNames, "titip:resi"],
+    });
+    return { phase1, phase2 };
   }
 
   // Dua fase deadline. Fase 1 (kirim): refund pre-signed deadline-kirim.
@@ -303,19 +318,23 @@ export class Titip {
   // fase-2 (deadline-konfirmasi) ditandatangani buyer+arbiter: buyer
   // diam saja sampai deadline itu, uang tetap kembali; seller yang
   // sudah kirim dilindungi arbiter yang bisa rilis bersama seller.
-  async confirmShipment({ escrowPublicKey, orderId, proofText, seller, arbiter, buyerPublicKey, amount, asset = Asset.native(), confirmDeadlineUnix, allSignerPublicKeys, dataNames }) {
+  async confirmShipment({ escrowPublicKey, orderId, proofText, seller, arbiter, buyerPublicKey, amount, asset = Asset.native(), confirmDeadlineUnix, allSignerPublicKeys, dataNames, prebuiltRefundPhase2 = null }) {
     const digest = boundProofHash({ orderId, escrowPublicKey, proofText });
     const tx = await this.buildTx(escrowPublicKey, [
       Operation.manageData({ source: escrowPublicKey, name: "titip:resi", value: digest.slice(0, 64) }),
     ], [seller, arbiter]);
     const proof = await this.submit(tx);
-    const refund2 = await this.buildDeadlineRefund({
+    // Jalur utama: refund fase-2 sudah pre-signed buyer+arbiter sejak
+    // kunci dana (buildTwoPhaseRefunds), buyer tidak perlu online lagi.
+    const refund2 = prebuiltRefundPhase2 ?? await this.buildDeadlineRefund({
       escrowPublicKey, buyerPublicKey, arbiterPublicKey: arbiter.publicKey(),
       amount, asset, deadlineUnix: confirmDeadlineUnix, allSignerPublicKeys,
-      dataNames: [...dataNames, "titip:resi"], signers: [arbiter],
+      dataNames: [...dataNames, "titip:resi"], signers: [arbiter], sequenceOffset: 0,
     });
     return { proof: { digest, ...proof }, refundPhase2: refund2,
-      note: "refund fase-1 hangus (sequence naik); refund fase-2 perlu tanda tangan buyer juga" };
+      note: prebuiltRefundPhase2
+        ? "refund fase-1 hangus (sequence naik); refund fase-2 sudah pre-signed sejak kunci dana"
+        : "refund fase-1 hangus; refund fase-2 fallback masih perlu tanda tangan buyer" };
   }
 
   // Tanda tangan tambahan atas XDR (mis. buyer menyetujui refund
@@ -331,6 +350,25 @@ export class Titip {
     return this.submit(TB.fromXDR(xdr, this.config.networkPassphrase));
   }
 
+  // Ringkasan XDR untuk diperiksa manusia sebelum tanda tangan di
+  // wallet sendiri: sumber, sequence, jendela waktu, tiap operasi.
+  decodeXdr(xdr) {
+    const tx = TransactionBuilder.fromXDR(xdr, this.config.networkPassphrase);
+    return {
+      source: tx.source, sequence: tx.sequence, feeStroops: tx.fee,
+      timeBounds: tx.timeBounds ?? null, signatures: tx.signatures.length,
+      operations: tx.operations.map((op) => {
+        const o = { type: op.type, source: op.source ?? tx.source };
+        for (const k of ["destination", "amount", "startingBalance", "name", "masterWeight", "lowThreshold", "medThreshold", "highThreshold"])
+          if (op[k] !== undefined) o[k] = String(op[k]);
+        if (op.asset) o.asset = op.asset.isNative() ? "XLM" : `${op.asset.getCode()}:${op.asset.getIssuer()}`;
+        if (op.signer) o.signer = { key: op.signer.ed25519PublicKey, weight: op.signer.weight };
+        if (op.value) o.value = Buffer.isBuffer(op.value) ? op.value.toString("utf8") : String(op.value);
+        return o;
+      }),
+    };
+  }
+
   // Trustline untuk penerima USDC (seller/arbiter/buyer).
   async addTrustline({ account, asset }) {
     const tx = await this.buildTx(account.publicKey(), [Operation.changeTrust({ asset })], [account]);
@@ -344,7 +382,7 @@ export class Titip {
       Operation.pathPaymentStrictReceive({
         sendAsset: Asset.native(), sendMax: sendMaxXlm,
         destination: account.publicKey(), destAsset: USDC_TESTNET,
-        destAmount: Number(amountUsdc).toFixed(7), path: [],
+        destAmount: fromStroops(toStroops(amountUsdc)), path: [],
       }),
     ], [account]);
     return this.submit(tx);
