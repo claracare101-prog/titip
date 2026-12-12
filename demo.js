@@ -22,7 +22,7 @@ await Promise.all([
   titip.fundFromFriendbot(arbiter.publicKey()),
 ]);
 
-console.log("2. Buyer kunci 25 XLM ke escrow 2-dari-3...");
+console.log("2. Buyer kunci harga 25 XLM + cadangan akun ke escrow 2-dari-3...");
 const escrow = await titip.createEscrow({
   buyer,
   sellerPublicKey: seller.publicKey(),
@@ -34,11 +34,10 @@ console.log("   Escrow :", escrow.escrowPublicKey);
 console.log("   Tx     :", escrow.url);
 
 console.log("3. Seller anchor bukti kirim (hash resi)...");
-const proof = await titip.anchorProof({
-  escrowPublicKey: escrow.escrowPublicKey,
+const proof = await titip.anchorOwnProof({
+  account: seller,
   label: "resi",
   proofText: "JNE-REG-8829104471 dikirim 12 Des, foto paket + nomor seri",
-  signers: [seller, arbiter],
 });
 console.log("   SHA-256:", proof.digest);
 console.log("   Tx     :", proof.url);
@@ -48,12 +47,12 @@ const sellerBefore = await titip.balance(seller.publicKey());
 const release = await titip.release({
   escrowPublicKey: escrow.escrowPublicKey,
   sellerPublicKey: seller.publicKey(),
-  // 25 XLM terkunci; 3,5 XLM di antaranya cadangan minimum akun
-  // (3 signer + 2 data). Bayar 21,5 sekarang, cadangan disapu merge.
-  amountXlm: "21.4999",
+  // Harga 25 ke seller; cadangan akun disapu merge balik ke buyer.
+  amountXlm: "25",
+  mergeDestination: buyer.publicKey(),
   signers: [buyer, seller],
   allSignerPublicKeys: [buyer.publicKey(), seller.publicKey(), arbiter.publicKey()],
-  dataNames: ["titip:order", "titip:resi"],
+  dataNames: ["titip:order"],
 });
 console.log("   Tx     :", release.url);
 console.log(

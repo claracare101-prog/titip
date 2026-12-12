@@ -1,4 +1,25 @@
-# Titip — rekber tanpa custodian di Stellar
+# Titip — custodian-free escrow (rekber) on Stellar
+
+**English summary.** Across Indonesia and Southeast Asia, strangers
+buying and selling online — second-hand phones, game accounts, design
+work, pre-orders — route payment through a human middleman ("rekber"):
+buyer pays the middleman, seller ships, middleman forwards the money.
+It works because the need is real, but the middleman can be slow,
+takes a fee, and occasionally runs off with both sides' money.
+
+Titip moves that exact pattern onto Stellar with no custodian: the
+buyer locks funds in a per-order escrow account that is **2-of-3
+multisig** (buyer, seller, arbiter; master key weight 0), shipping
+proof is anchored as a SHA-256 hash on-chain, and release or refund
+needs any two of the three signatures. No contract to deploy, no
+server holding keys, native Stellar operations only. Run it:
+`npm install && npm run demo` (creates and funds fresh testnet
+accounts, prints verifiable tx hashes). `npm test` proves a lone
+signer cannot move funds and the refund path works. Honest limits:
+testnet XLM for now (USDC = trustline, not yet done), dispute
+judgement stays human off-chain, no UI yet. Indonesian details below.
+
+---
 
 Di Indonesia dan Asia Tenggara, jual-beli online antar orang asing —
 HP second, akun game, jasa desain, barang pre-order — biasanya lewat
@@ -52,12 +73,12 @@ lalu mencetak tx hash tiap langkah.
 Run 12 Des 2026, semua bisa diverifikasi publik:
 
 - Escrow dibuat + dikunci 2-dari-3:
-  https://stellar.expert/explorer/testnet/tx/ba1687d87889b8a4cbb18ec6757f018cdef4330807ba1d98fb8b4e2420eb947f
+  https://stellar.expert/explorer/testnet/tx/b94ac04cb664f94ce77fa6acd9a9077504b9ffcceaf0e736f320f994c2fe5094
 - Hash bukti resi ter-anchor:
-  https://stellar.expert/explorer/testnet/tx/405eab60253a07ab1060a5823eb4f827abd6f02cf4dc3fb9e751623cabfc2b3b
+  https://stellar.expert/explorer/testnet/tx/4c242716ef9a8fc68df8e9822f0f7d29e3ca9a5aa0f03d6c882a741edce53655
 - Rilis ke seller + akun escrow ditutup:
-  https://stellar.expert/explorer/testnet/tx/fe79b39c0fd09bedd3cf2dc9144802a18d3440a6f2cff07ecc666e201abc0cfe
-  (saldo seller naik 24,99991 XLM dari 25 yang dikunci; selisihnya fee)
+  https://stellar.expert/explorer/testnet/tx/fab9926e8baf6a89c2fcac808cca8232923e80859941e68288d8ba495dc35bed
+  (seller menerima tepat 25 XLM harga barang; cadangan akun kembali ke buyer)
 
 ## Struktur
 

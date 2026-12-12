@@ -78,14 +78,24 @@ export class Titip {
   // Buyer membuat akun escrow dan menguncinya jadi 2-dari-3.
   // Sesudah transaksi ini, kunci master akun escrow beratnya 0:
   // dana hanya bergerak dengan 2 dari {buyer, seller, arbiter}.
-  async createEscrow({ buyer, sellerPublicKey, arbiterPublicKey, amountXlm, orderId }) {
+  async createEscrow({ buyer, sellerPublicKey, arbiterPublicKey, amountXlm, orderId, proofSlots = 2 }) {
+    const parties = [buyer.publicKey(), sellerPublicKey, arbiterPublicKey];
+    if (new Set(parties).size !== 3)
+      throw new Error("buyer, seller, arbiter harus tiga akun berbeda — signer duplikat meruntuhkan 2-dari-3 jadi satu orang");
+    if (!orderId || Buffer.byteLength(orderId) > 64)
+      throw new Error("orderId wajib ada dan maks 64 byte");
+    if (!(Number(amountXlm) > 0)) throw new Error("amountXlm harus positif");
+    // Cadangan minimum: (2 + 3 signer + 1 data order + slot bukti) x 0,5 XLM.
+    // Buyer mengunci harga + cadangan; cadangan kembali saat penutupan.
+    const reserve = (2 + 3 + 1 + proofSlots) * 0.5;
+    const locked = (Number(amountXlm) + reserve).toFixed(7);
     const escrow = Keypair.random();
     const tx = await this.buildTx(
       buyer.publicKey(),
       [
         Operation.createAccount({
           destination: escrow.publicKey(),
-          startingBalance: amountXlm,
+          startingBalance: locked,
         }),
         // Urutan penting: daftarkan tiga signer dulu selagi kunci master
         // masih berkuasa, kunci master dimatikan paling akhir. Kalau
@@ -118,7 +128,7 @@ export class Titip {
       [buyer, escrow],
     );
     const receipt = await this.submit(tx);
-    return { escrowPublicKey: escrow.publicKey(), ...receipt };
+    return { escrowPublicKey: escrow.publicKey(), lockedXlm: locked, reserveXlm: reserve, ...receipt };
   }
 
   // Anchor bukti (resi, foto serah terima, file hasil kerja) sebagai hash.
@@ -147,7 +157,27 @@ export class Titip {
   // data bukti dihapus, signer dilepas, dan accountMerge menyapu sisa
   // cadangan minimum ke tujuan yang sama. Tanpa urutan ini merge gagal
   // (op_has_sub_entries) dan cadangan ~3,5 XLM nyangkut selamanya.
-  async closeOut({ escrowPublicKey, destination, amountXlm, signers, allSignerPublicKeys, dataNames }) {
+  // Anchor bukti di akun pihak yang mengirim bukti (seller/buyer),
+  // cukup tanda tangannya sendiri — tidak perlu co-sign escrow.
+  // Hash yang sama dirujuk di order; timestamp on-chain tetap sah.
+  async anchorOwnProof({ account, label, proofText }) {
+    if (Buffer.byteLength(`titip:${label}`) > 64) throw new Error("label bukti kepanjangan");
+    const digest = hashProof(proofText);
+    const tx = await this.buildTx(account.publicKey(), [
+      Operation.manageData({ name: `titip:${label}`, value: digest.slice(0, 64) }),
+    ], [account]);
+    const receipt = await this.submit(tx);
+    return { digest, ...receipt };
+  }
+
+  async closeOut({ escrowPublicKey, destination, mergeDestination, amountXlm, signers, allSignerPublicKeys, dataNames }) {
+    if (!amountXlm) {
+      // Bayar semua di atas cadangan minimum saat ini; merge menyapu sisanya.
+      const acct = await this.server.loadAccount(escrowPublicKey);
+      const bal = Number(acct.balances.find((b) => b.asset_type === "native").balance);
+      const reserve = (2 + acct.subentry_count) * 0.5;
+      amountXlm = (bal - reserve - 0.0001).toFixed(7);
+    }
     const ops = [
       Operation.payment({
         source: escrowPublicKey,
@@ -170,7 +200,7 @@ export class Titip {
           signer: { ed25519PublicKey: pk, weight: 0 },
         }),
       ),
-      Operation.accountMerge({ source: escrowPublicKey, destination }),
+      Operation.accountMerge({ source: escrowPublicKey, destination: mergeDestination || destination }),
     ];
     const tx = await this.buildTx(escrowPublicKey, ops, signers);
     return this.submit(tx);
