@@ -1,5 +1,15 @@
 # Titip — rekber escrow with no single custodian, on Stellar (testnet)
 
+**Live app (English):** https://claracare101-prog.github.io/titip-app/ ·
+**Watch the demo:** https://claracare101-prog.github.io/titip-app/demo.html
+(84-second walkthrough + three-wallet run, streamable in the browser)
+
+![Titip order flow](docs/flow.gif)
+
+| | |
+|---|---|
+| ![Escrow for strangers](docs/screenshot-1.png) | ![Two defaults signed before the seller moves](docs/screenshot-2.png) |
+
 **English summary.** Across Indonesia and Southeast Asia, strangers
 buying and selling online — second-hand phones, game accounts, design
 work, pre-orders — route payment through a human middleman ("rekber"):
@@ -48,6 +58,8 @@ early and accepted after. Honest limits: testnet only, not audited and not mainn
 dispute judgement stays human off-chain, demo UI holds ephemeral
 keys locally, and Circle as USDC issuer retains asset-level controls
 (see Batas jujur).
+CI workflow is ready at `docs/ci-workflow.yml` (offline unit tests + syntax checks, verified locally: `node test/unit.test.js` passes); it moves to `.github/workflows/ci.yml` once the pushing token carries the `workflow` scope — GitHub rejects workflow pushes without it, which is the only reason it is not live yet.
+
 Indonesian details below.
 
 ---
