@@ -194,7 +194,7 @@ function humanize(e){const m=String(e?.message||e);
 async function refreshWallet(){if(!me)return;
  try{const a=await server.loadAccount(me);
   const xlm=a.balances.find(b=>b.asset_type==="native")?.balance||"0";
-  const usdc=a.balances.find(b=>b.asset_code==="USDC");
+  const usdc=a.balances.find(b=>b.asset_code==="USDC"&&b.asset_issuer===USDC.getIssuer());
   const mark=(id,done)=>{const el=$(id);el.textContent=done?"✓":"○";el.className="st"+(done?" done":"")};
   mark("st0",true);mark("st1",parseFloat(xlm)>0);mark("st2",!!usdc);
   mark("st3",!!usdc&&parseFloat(usdc.balance)>0);
@@ -230,18 +230,104 @@ async function build(source,ops,{minTime=0,maxTime=0,seqOffset=0}={}){
     networkPassphrase:PASSPHRASE,timebounds:{minTime,maxTime}});
   ops.forEach(op=>b.addOperation(op));
   return maxTime?b.build():b.setTimeout(86400).build()} // sign async antar pihak: 24 jam
+
+// --- Keamanan tanda tangan ---
+// Order dari link adalah klaim pengirim link, bukan fakta: validasi
+// bentuknya, lalu cocokkan ke on-chain sebelum dana bergerak.
+const assetId=a=>a.isNative()?"XLM":a.getCode()+":"+a.getIssuer();
+const assetOk=a=>a.isNative()||(a.getCode()==="USDC"&&a.getIssuer()===USDC.getIssuer());
+const termsHash=async o=>(await hash(JSON.stringify(["titip:terms:v2",o.orderId,
+  fromStroops(toStroops(o.amount)),assetId(USDC),100,o.shipDl,o.confDl,o.desc||"",null]))).slice(0,64);
+let signRole=null;
+function validateOrder(o){
+  if(!o||typeof o!=="object")throw new Error("order in link is not an object");
+  for(const k of ["buyer","seller","arbiter","escrow"])
+    if(!S.StrKey.isValidEd25519PublicKey(o[k]||""))throw new Error("order "+k+" is not a valid Stellar address");
+  if(new Set([o.buyer,o.seller,o.arbiter]).size!==3)throw new Error("order parties must be three different accounts");
+  if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(o.orderId||""))throw new Error("orderId in link is invalid");
+  const amount=fromStroops(toStroops(o.amount));
+  if(toStroops(amount)<=0n)throw new Error("order amount must be positive");
+  if(!Number.isInteger(o.shipDl)||!Number.isInteger(o.confDl)||o.confDl<=o.shipDl)
+    throw new Error("order deadlines in link are invalid");
+  if(typeof (o.desc||"")!=="string"||(o.desc||"").length>512)throw new Error("order description too long");
+  return {orderId:o.orderId,buyer:o.buyer,seller:o.seller,arbiter:o.arbiter,
+    amount,escrow:o.escrow,shipDl:o.shipDl,confDl:o.confDl,desc:o.desc||""}}
+// Gerbang anti-blind-sign: hanya pola transaksi Titip yang boleh
+// ditandatangani dari halaman ini. XDR dari link/paste yang membayar
+// alamat asing, menambah signer asing/preauth, mengubah akun sendiri,
+// memakai asset issuer lain, atau operasi di luar daftar ditolak
+// mekanis — checkbox saja tidak cukup.
+function guardXdr(tx){
+  const errs=[];
+  if(tx.innerTransaction)errs.push("fee-bump wrapper — sign the inner transaction instead");
+  const known=new Set([me,...(order?[order.buyer,order.seller,order.arbiter,order.escrow]:[])].filter(Boolean));
+  const parties=order?[order.buyer,order.seller,order.arbiter]:[];
+  if(!known.has(tx.source))errs.push("tx source "+tx.source+" is not you or this order's parties/escrow");
+  if(BigInt(tx.fee)>BigInt(tx.operations.length)*1000n)
+    errs.push("network fee "+tx.fee+" stroops is far above the Titip pattern (max 1000/op)");
+  const allowed=["payment","createAccount","setOptions","manageData","changeTrust",
+    "accountMerge","beginSponsoringFutureReserves","endSponsoringFutureReserves",
+    "pathPaymentStrictReceive","pathPaymentStrictSend"];
+  for(const op of tx.operations){
+    const src=op.source||tx.source;
+    if(!allowed.includes(op.type)){errs.push("operation "+op.type+" is not part of the Titip flow — refusing to sign");continue}
+    if(!known.has(src))errs.push(op.type+" source "+src+" is outside this order");
+    if(op.type==="payment"){
+      if(!known.has(op.destination))errs.push("payment to foreign address "+op.destination);
+      if(!assetOk(op.asset))errs.push("payment asset "+assetId(op.asset)+" is not XLM or pinned testnet USDC");
+    }
+    if(op.type.startsWith("pathPayment")){
+      if(op.destination!==me)errs.push("path payment destination is not your own account");
+      for(const a of [op.sendAsset,op.destAsset,...(op.path||[])])
+        if(a&&!assetOk(a))errs.push("path payment asset "+assetId(a)+" is not pinned");
+    }
+    if(op.type==="createAccount"&&(!order||op.destination!==order.escrow||toStroops(op.startingBalance)!==0n))
+      errs.push("createAccount is not this order's empty escrow");
+    if(op.type==="accountMerge"&&(!order||src!==order.escrow||!parties.includes(op.destination)))
+      errs.push("accountMerge is not the escrow merging to a party");
+    if(op.type==="changeTrust"&&!assetOk(op.line||op.asset))
+      errs.push("trustline for unpinned asset "+assetId(op.line||op.asset));
+    if(op.type==="manageData"&&(!order||src!==order.escrow||!String(op.name).startsWith("titip:")))
+      errs.push("manageData "+op.name+" is not Titip escrow data");
+    if(op.type==="beginSponsoringFutureReserves"&&(!order||op.sponsoredId!==order.escrow))
+      errs.push("sponsoring an account that is not this escrow");
+    if(op.type==="setOptions"){
+      if(src===me)errs.push("setOptions on your own account (signer/threshold change) — never part of Titip");
+      if(op.homeDomain||op.inflationDest||op.setFlags||op.clearFlags)
+        errs.push("setOptions changes homeDomain/inflationDest/flags");
+      if(op.signer){
+        if(!op.signer.ed25519PublicKey)errs.push("non-ed25519 signer (preauth/hashX/signed-payload) — blind-sign path");
+        else if(!parties.includes(op.signer.ed25519PublicKey))
+          errs.push("signer "+op.signer.ed25519PublicKey+" is not this order's buyer/seller/arbiter");
+        if(!order||src!==order.escrow)errs.push("signer change outside the escrow account");
+      }
+      if(op.masterWeight!==undefined&&op.masterWeight!==0)errs.push("masterWeight is not switched off");
+      if(op.lowThreshold!==undefined&&
+         !((op.lowThreshold===2&&op.medThreshold===2&&op.highThreshold===2)||
+           (op.lowThreshold===0&&op.medThreshold===0&&op.highThreshold===0)))
+        errs.push("thresholds are not 2/2/2 or 0/0/0");
+    }
+  }
+  return errs}
 let order=null;
 $("create").onclick=async()=>{try{
   if(!me)throw new Error("connect your wallet first (you are the buyer)");
   const seller=$("seller").value.trim(),arbiter=$("arbiter").value.trim();
   const amount=fromStroops(toStroops($("amount").value.trim())),desc=$("desc").value.trim();
+  if(!S.StrKey.isValidEd25519PublicKey(seller))throw new Error("seller address is not a valid Stellar address");
+  if(!S.StrKey.isValidEd25519PublicKey(arbiter))throw new Error("arbiter address is not a valid Stellar address");
+  if(toStroops(amount)<=0n)throw new Error("price must be positive");
+  if(desc.length>512)throw new Error("description too long (max 512)");
   if(new Set([me,seller,arbiter]).size!==3)throw new Error("buyer/seller/arbiter must be three different accounts");
+  const shipH=Number($("shipH").value),confH=Number($("confH").value);
+  if(!Number.isInteger(shipH)||shipH<1||shipH>2160||!Number.isInteger(confH)||confH<1||confH>2160)
+    throw new Error("deadlines must be whole hours, 1..2160");
   const now=Math.floor(Date.now()/1000);
-  const shipDl=now+Number($("shipH").value)*3600;
-  const confDl=shipDl+Number($("confH").value)*3600;
+  const shipDl=now+shipH*3600;
+  const confDl=shipDl+confH*3600;
   const orderId="TITIP-"+now.toString(36).toUpperCase();
   const escrow=S.Keypair.random(),E=escrow.publicKey();
-  const terms=(await hash([orderId,amount,"USDC",100,shipDl,confDl,desc].join("|"))).slice(0,64);
+  const terms=await termsHash({orderId,amount,shipDl,confDl,desc});
   const ops=[
     S.Operation.beginSponsoringFutureReserves({source:arbiter,sponsoredId:E}),
     S.Operation.createAccount({source:me,destination:E,startingBalance:"0"}),
@@ -268,7 +354,7 @@ $("create").onclick=async()=>{try{
     "the buyer has not parted with a cent.");
 }catch(e){out("orderOut",humanize(e))}};
 // Muat order dari link
-if(location.hash.length>10){try{order=JSON.parse(atob(location.hash.slice(1)));
+if(location.hash.length>10&&!location.hash.startsWith("#sign=")){try{order=validateOrder(JSON.parse(atob(location.hash.slice(1))));
   $("escrow").value=order.escrow;$("orderId").value=order.orderId;
   $("seller").value=order.seller;$("arbiter").value=order.arbiter;
   $("amount").value=order.amount;$("desc").value=order.desc||"";
@@ -277,31 +363,35 @@ if(location.hash.length>10){try{order=JSON.parse(atob(location.hash.slice(1)));
     " USDC\nEscrow "+order.escrow)}catch{}}
 $("decode").onclick=()=>{try{
   const tx=S.TransactionBuilder.fromXDR($("xdr").value.trim(),PASSPHRASE);
-  const lines=["Source: "+tx.source,"Sequence: "+tx.sequence,
-    "Signatures: "+tx.signatures.length];
-  if(tx.timeBounds)lines.push("Window: "+new Date(tx.timeBounds.minTime*1000).toISOString()+
-    " to "+new Date(tx.timeBounds.maxTime*1000).toISOString());
-  tx.operations.forEach((op,i)=>lines.push((i+1)+". "+op.type+" src="+(op.source||tx.source)+
-    (op.destination?" -> "+op.destination:"")+(op.amount?" "+op.amount:"")+
-    (op.asset?" "+(op.asset.isNative()?"XLM":op.asset.getCode()):"")+
-    (op.sponsoredId?" sponsored="+op.sponsoredId:"")+
-    (op.signer?" signer="+(op.signer.ed25519PublicKey||op.signer.preAuthTx||op.signer.hashX||"?")+" w="+op.signer.weight:"")+
-    (op.masterWeight!==undefined?" masterWeight="+op.masterWeight:"")+
-    (op.lowThreshold!==undefined?" threshold="+op.lowThreshold+"/"+op.medThreshold+"/"+op.highThreshold:"")+
-    (op.name?" data="+op.name:"")));
-  if(order){const known=new Set([order.buyer,order.seller,order.arbiter,order.escrow]);
-    tx.operations.forEach(op=>{const k=op.signer?.ed25519PublicKey;
-      if(k&&op.signer.weight>0&&!known.has(k))
-        lines.push("WARNING: foreign signer "+k+" — not this order's buyer/seller/arbiter/escrow!");
-      if(op.signer&&(op.signer.preAuthTx||op.signer.hashX))
-        lines.push("WARNING: preauth/hashX signer (blind-sign path) — do not sign.")});
-    tx.operations.forEach(op=>{if(op.destination&&op.amount&&
-      ![order.buyer,order.seller,order.arbiter,order.escrow].includes(op.destination))
-      lines.push("WARNING: payment to an address outside the order: "+op.destination)})}
+  const inner=tx.innerTransaction||tx;
+  const lines=[(tx.innerTransaction?"FEE-BUMP wrapper, fee payer: "+tx.feeSource+"\n":"")+
+    "Source: "+inner.source,"Sequence: "+inner.sequence,"Fee: "+inner.fee+" stroops",
+    "Signatures: "+inner.signatures.length];
+  if(inner.timeBounds)lines.push("Window: "+new Date(inner.timeBounds.minTime*1000).toISOString()+
+    " to "+new Date(inner.timeBounds.maxTime*1000).toISOString());
+  // Semua field operasi, asset selalu kode:issuer — field yang
+  // disembunyikan adalah field yang dipakai blind-signing.
+  const ser=(k,v)=>v&&v.isNative!==undefined&&v.getCode?assetId(v)
+    :v instanceof Uint8Array?"0x"+[...v].map(b=>b.toString(16).padStart(2,"0")).join("")
+    :typeof v==="bigint"?String(v):v;
+  inner.operations.forEach((op,i)=>lines.push((i+1)+". "+op.type+
+    " src="+(op.source||inner.source)+" "+JSON.stringify(op,ser)));
+  for(const e of guardXdr(tx))lines.push("WARNING / SIGNING BLOCKED: "+e);
+  if(!guardXdr(tx).length)lines.push("Guard: matches the Titip pattern for this order. Still read every line above.");
   out("xdrOut",lines.join("\n"))}catch(e){out("xdrOut","That doesn't look like a valid transaction XDR — paste the whole text, no spaces cut off. ("+e.message+")")}};
 $("sign").onclick=async()=>{try{const api=await freighter();if(!me)await $("connect").onclick();
+  if(!me)throw new Error("connect your wallet first");
+  if(api.getNetwork){const n=await api.getNetwork();
+    if(n.networkPassphrase&&n.networkPassphrase!==PASSPHRASE)
+      throw new Error("Freighter is not on testnet — switch network first, signing cancelled.")}
+  if(signRole&&order&&["buyer","seller","arbiter"].includes(signRole)&&order[signRole]!==me)
+    throw new Error("This link asks the "+signRole+" ("+order[signRole]+") to sign, but your wallet is "+me+" — wrong account or a link meant for someone else.");
+  const tx=S.TransactionBuilder.fromXDR($("xdr").value.trim(),PASSPHRASE);
+  const errs=guardXdr(tx);
+  if(errs.length)throw new Error("Signing blocked by the Titip guard:\n- "+errs.join("\n- ")+
+    "\nIf someone sent you this XDR/link, do not sign it — ask them why it leaves the Titip pattern.");
   const r=await api.signTransaction($("xdr").value.trim(),{networkPassphrase:PASSPHRASE,address:me});
-  $("xdr").value=r.signedTxXdr||r;
+  $("xdr").value=r.signedTxXdr||r;$("xdr").dispatchEvent(new Event("input"));
   out("xdrOut","Signed by "+me+". Submit now, or pass this XDR to the next party.");
 }catch(e){out("xdrOut",humanize(e))}};
 $("submit").onclick=async()=>{try{
@@ -312,7 +402,7 @@ $("submit").onclick=async()=>{try{
 async function escrowState(){const E=$("escrow").value.trim();
   const a=await server.loadAccount(E);
   return {E,a,data:Object.keys(a.data_attr||{}),
-    usdc:a.balances.find(b=>b.asset_code==="USDC")?.balance||"0",
+    usdc:a.balances.find(b=>b.asset_code==="USDC"&&b.asset_issuer===USDC.getIssuer())?.balance||"0",
     xlm:a.balances.find(b=>b.asset_type==="native")?.balance||"0"}}
 $("status").onclick=async()=>{try{const s=await escrowState();
   out("runOut","Escrow "+s.E+"\nBalance: "+s.usdc+" USDC, "+s.xlm+" XLM (fee buffer)"+
@@ -343,7 +433,7 @@ $("defaults").onclick=async()=>{try{if(!order)throw new Error("load or create an
     "Both complete defaults in the buyer's hands = only then click Fund the price.");
 }catch(e){out("runOut",humanize(e))}};
 $("proof").onclick=async()=>{try{if(!order)throw new Error("load or create an order first");
-  const digest=(await hash(order.orderId+"|"+order.escrow+"|"+$("proofText").value)).slice(0,64);
+  const digest=(await hash(JSON.stringify(["titip:proof:v2",order.orderId,order.escrow,$("proofText").value]))).slice(0,64);
   const tx=await build(order.escrow,[
     S.Operation.beginSponsoringFutureReserves({source:order.arbiter,sponsoredId:order.escrow}),
     S.Operation.manageData({source:order.escrow,name:"titip:resi",value:digest}),
@@ -368,44 +458,78 @@ $("fund").onclick=async()=>{try{if(!order)throw new Error("load or create an ord
   if((signers[order.escrow]??0)!==0||!parties.every(pk=>signers[pk]===1)||
      Object.keys(signers).some(k=>![order.escrow,...parties].includes(k)))
     throw new Error("escrow signers changed — DO NOT fund");
-  if(a.thresholds.med_threshold!==2)throw new Error("escrow threshold changed — DO NOT fund");
+  if(a.thresholds.low_threshold!==2||a.thresholds.med_threshold!==2||a.thresholds.high_threshold!==2)
+    throw new Error("escrow threshold changed — DO NOT fund");
   if(a.data_attr?.["titip:resi"])throw new Error("shipping proof already anchored before funding — DO NOT fund");
+  if(st.data.some(k=>!["titip:order","titip:terms","titip:deadline","titip:ident"].includes(k)))
+    throw new Error("escrow has unexpected data entries — DO NOT fund");
+  const nonNative=a.balances.filter(b=>b.asset_type!=="native");
+  if(nonNative.length!==1||nonNative[0].asset_code!=="USDC"||
+     nonNative[0].asset_issuer!==USDC.getIssuer()||toStroops(nonNative[0].balance)!==0n)
+    throw new Error("escrow trustline is not exactly pinned testnet USDC at zero balance (already funded, or fake-issuer USDC) — DO NOT fund");
+  if(me&&me!==order.buyer)throw new Error("connected wallet is not this order's buyer — DO NOT fund");
   const seq=BigInt(a.sequence);
-  const hint=pk=>[...S.Keypair.fromPublicKey(pk).signatureHint()]
-    .map(b=>b.toString(16).padStart(2,"0")).join("");
-  const termsWant=(await hash([order.orderId,order.amount,"USDC",100,
-    order.shipDl,order.confDl,order.desc||""].join("|"))).slice(0,64);
+  const termsWant=await termsHash(order);
   const termsOn=atob(a.data_attr?.["titip:terms"]||"");
   if(termsOn!==termsWant)throw new Error("on-chain terms hash does not match the order — DO NOT fund");
-  const chk=(xdr,dest,minTime,seqWant,label,feeWant)=>{
+  // Template persis + tanda tangan kriptografis, sama dengan
+  // verifyDefaults di library. Versi lama hanya cek hint (bisa
+  // dipalsukan), kode asset tanpa issuer (USDC palsu lolos), dan
+  // tujuan pembayaran — operasi ekstra bersumber buyer lolos.
+  const chk=(xdr,dest,minTime,seqWant,label,feeWant,extraData)=>{
     if(!xdr.trim())throw new Error(label+" not pasted yet — funding refused");
     const tx=S.TransactionBuilder.fromXDR(xdr.trim(),PASSPHRASE);
-    const hints=tx.signatures.map(sig=>[...(sig.hint.value??sig.hint)]
-      .map(b=>b.toString(16).padStart(2,"0")).join(""));
-    if(!hints.includes(hint(order.buyer))||!hints.includes(hint(order.arbiter)))
-      throw new Error(label+" signers are not buyer+arbiter");
-    if(BigInt(tx.sequence)!==seqWant)throw new Error(label+", sequence does not match the on-chain escrow");
+    if(tx.innerTransaction)throw new Error(label+" is a fee-bump wrapper — DO NOT fund");
+    const verified=new Set();let allValid=tx.signatures.length>0;
+    for(const sig of tx.signatures){
+      const owner=parties.find(pk=>{try{return S.Keypair.fromPublicKey(pk).verify(tx.hash(),sig.signature)}catch{return false}});
+      if(!owner)allValid=false;else verified.add(owner)}
+    if(!allValid||!verified.has(order.buyer)||!verified.has(order.arbiter))
+      throw new Error(label+" signatures are not cryptographically buyer+arbiter (forged hint?) — DO NOT fund");
+    if(BigInt(tx.sequence)!==seqWant)throw new Error(label+" sequence does not match the on-chain escrow");
     if(Number(tx.timeBounds?.minTime)!==minTime||
        Number(tx.timeBounds?.maxTime)!==minTime+30*86400)
       throw new Error(label+" time window does not match the order");
     if(tx.source!==order.escrow)throw new Error(label+" tx source is not the escrow");
-    const pays=tx.operations.filter(o=>o.type==="payment");
+    if(BigInt(tx.fee)>BigInt(tx.operations.length)*1000n)
+      throw new Error(label+" network fee is far above the Titip pattern");
+    const ops=tx.operations;let i=0;
+    const isPay=(op,d,amt)=>op&&op.type==="payment"&&(op.source||tx.source)===order.escrow&&
+      op.destination===d&&fromStroops(toStroops(op.amount))===amt&&assetId(op.asset)===assetId(USDC);
     const net=fromStroops(toStroops(order.amount)-toStroops(feeWant));
-    if(!pays.some(o=>o.destination===dest&&fromStroops(toStroops(o.amount))===net&&
-        o.asset&&!o.asset.isNative()&&o.asset.getCode()==="USDC"))
-      throw new Error(label+" main amount/destination is not exact");
-    if(toStroops(feeWant)>0n&&!pays.some(o=>o.destination===order.arbiter&&
-        fromStroops(toStroops(o.amount))===feeWant))
-      throw new Error(label+" arbiter fee is not exact");
-    if(pays.some(o=>![dest,order.arbiter].includes(o.destination)))
-      throw new Error(label+" contains a payment to a foreign party — DO NOT fund");
-    const merge=tx.operations.find(o=>o.type==="accountMerge");
-    if(merge?.destination!==order.arbiter)
+    if(!isPay(ops[i++],dest,net))throw new Error(label+" main payment is not exact (amount/destination/issuer/source)");
+    if(toStroops(feeWant)>0n&&!isPay(ops[i++],order.arbiter,feeWant))
+      throw new Error(label+" arbiter fee is not exact (amount/issuer/source)");
+    const t=ops[i++];
+    if(!t||t.type!=="setOptions"||(t.source||tx.source)!==order.escrow||t.signer||
+       t.lowThreshold!==0||t.medThreshold!==0||t.highThreshold!==0)
+      throw new Error(label+" threshold-zero step is not exact");
+    const names=[];
+    while(ops[i]&&ops[i].type==="manageData"){const op=ops[i++];
+      if((op.source||tx.source)!==order.escrow||(op.value!==undefined&&op.value!==null))
+        throw new Error(label+" data step is not a plain escrow data deletion");
+      names.push(op.name)}
+    const wantNames=[...st.data,...extraData];
+    if(names.length!==wantNames.length||!wantNames.every(n=>names.includes(n)))
+      throw new Error(label+" does not delete exactly the escrow data entries — merge would fail");
+    const ct=ops[i++];
+    if(!ct||ct.type!=="changeTrust"||(ct.source||tx.source)!==order.escrow||
+       assetId(ct.line||ct.asset)!==assetId(USDC)||toStroops(ct.limit)!==0n)
+      throw new Error(label+" trustline removal is not exact pinned USDC limit 0");
+    const removed=[];
+    while(ops[i]&&ops[i].type==="setOptions"&&ops[i].signer){const op=ops[i++];
+      if((op.source||tx.source)!==order.escrow||!op.signer.ed25519PublicKey||op.signer.weight!==0)
+        throw new Error(label+" signer removal is not exact");
+      removed.push(op.signer.ed25519PublicKey)}
+    if(removed.length!==3||!parties.every(pk=>removed.includes(pk)))
+      throw new Error(label+" does not remove exactly the three party signers");
+    const merge=ops[i++];
+    if(!merge||merge.type!=="accountMerge"||(merge.source||tx.source)!==order.escrow||
+       merge.destination!==order.arbiter)
       throw new Error(label+" merge destination is not the arbiter");
-    if(tx.operations.some(o=>!["payment","setOptions","manageData","changeTrust","accountMerge"].includes(o.type)))
-      throw new Error(label+" contains an operation outside the safe list")};
-  chk($("def1").value,order.buyer,order.shipDl,seq+1n,"Default fase-1","0");
-  chk($("def2").value,order.seller,order.confDl,seq+2n,"Default fase-2",feeOf(order.amount));
+    if(i!==ops.length)throw new Error(label+" contains extra operations — DO NOT fund")};
+  chk($("def1").value,order.buyer,order.shipDl,seq+1n,"Default fase-1","0",[]);
+  chk($("def2").value,order.seller,order.confDl,seq+2n,"Default fase-2",feeOf(order.amount),["titip:resi"]);
   const tx=await build(order.buyer,[S.Operation.payment({source:order.buyer,
     destination:order.escrow,asset:USDC,amount:order.amount})]);
   $("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
@@ -475,7 +599,11 @@ $("nextLink").onclick=()=>{try{const xdr=$("xdr").value.trim();
 // Muat link sign per pihak: #sign=<payload> — XDR + peran langsung terisi,
 // penerima tinggal periksa isi lalu sign dari wallet sendiri.
 if(location.hash.startsWith("#sign=")){try{
-  const pay=unb64u(location.hash.slice(6));order=pay.order;
+  const pay=unb64u(location.hash.slice(6));
+  if(typeof pay.xdr!=="string"||pay.xdr.length>100000)throw new Error("signing link XDR invalid");
+  order=pay.order?validateOrder(pay.order):null;
+  signRole=typeof pay.role==="string"?pay.role.slice(0,32):null;
+  pay.action=typeof pay.action==="string"?pay.action.slice(0,128):"sign this XDR";
   if(order){$("escrow").value=order.escrow;$("orderId").value=order.orderId;
     $("seller").value=order.seller;$("arbiter").value=order.arbiter;
     $("amount").value=order.amount;$("desc").value=order.desc||""}
@@ -483,7 +611,8 @@ if(location.hash.startsWith("#sign=")){try{
   out("xdrOut","You are asked to sign as: "+pay.role+" — "+pay.action+
     "\nOrder "+(order?order.orderId:"?")+" price "+(order?order.amount:"?")+
     " USDC. Klik Inspect contents dulu, cocokkan alamat tujuan + threshold, "+
-    "baru Sign with Freighter.");
+    "baru Sign with Freighter. Only sign if you recognize this order "+
+    "(orderId, price, parties) from your own chat — a link can claim any order.");
   document.getElementById("xdr").scrollIntoView();
   // Jangkar on-chain: cocokkan XDR lawan state escrow sungguhan,
   // bukan hanya lawan order yang dibawa link itu sendiri.
@@ -495,10 +624,11 @@ if(location.hash.startsWith("#sign=")){try{
     if(a.thresholds.med_threshold!==2)warn.push("on-chain threshold is not 2");
     if(Object.keys(signers).some(k=>!known.includes(k)&&(signers[k]??0)>0))
       warn.push("foreign signer on-chain");
-    tx.operations.forEach(op=>{if(op.destination&&op.amount&&!known.includes(op.destination))
-      warn.push("payment outside the order: "+op.destination)});
+    tx.operations.forEach(op=>{if(op.destination&&!known.includes(op.destination))
+      warn.push("destination outside the order: "+op.destination)});
+    warn.push(...guardXdr(tx));
     out("xdrOut",$("xdrOut").textContent+"\n\nOn-chain escrow check: balance "+
-      (a.balances.find(b=>b.asset_code==="USDC")?.balance||"0")+" USDC,, sequence "+
+      (a.balances.find(b=>b.asset_code==="USDC"&&b.asset_issuer===USDC.getIssuer())?.balance||"0")+" USDC, sequence "+
       a.sequence+", threshold "+a.thresholds.med_threshold+
       (warn.length?"\nWARNING: "+warn.join("; "):"\nMatches the order."));
   }).catch(()=>out("xdrOut",$("xdrOut").textContent+

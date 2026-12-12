@@ -67,6 +67,7 @@ $("periksa").onclick = async () => {
       new Date(d.timeBounds.minTime*1000).toISOString() + " s/d " +
       new Date(d.timeBounds.maxTime*1000).toISOString());
     d.operations.forEach((op, i) => baris.push((i+1) + ". " + JSON.stringify(op)));
+    (d.warnings || []).forEach(w => baris.push("PERINGATAN: " + w));
     $("hasil").textContent = baris.join("\n");
   } catch (e) { $("hasil").textContent = "Tidak bisa decode: " + (e.message || e); }
 };
@@ -77,6 +78,24 @@ $("tandatangan").onclick = async () => {
     const harap = $("harap").value.trim();
     if (harap && harap !== alamat) throw new Error(
       "Alamat Freighter " + alamat + " tidak sama dengan signer yang diharapkan " + harap);
+    // Jaringan wallet wajib testnet saat sign, bukan cuma peringatan
+    // saat connect: XDR testnet yang ditandatangani di jaringan lain
+    // membingungkan dan membuka jalur salah jaringan.
+    if (api.getNetwork) {
+      const n = await api.getNetwork();
+      if (n.networkPassphrase && n.networkPassphrase !== PASSPHRASE)
+        throw new Error("Wallet bukan di testnet — ganti jaringan di Freighter dulu, tanda tangan dibatalkan.");
+    }
+    // Decode + peringatan wajib sebelum sign, bukan opsional.
+    const xdr = $("xdr").value.trim();
+    const r0 = await fetch("/api/decode", { method: "POST",
+      headers: {"content-type":"application/json"}, body: JSON.stringify({xdr}) });
+    const d0 = await r0.json();
+    if (!r0.ok) throw new Error("XDR tidak bisa didecode: " + (d0.error || r0.status));
+    if ((d0.warnings || []).length &&
+        !confirm("PERINGATAN isi XDR:\n" + d0.warnings.join("\n") +
+          "\n\nTetap tanda tangan?"))
+      throw new Error("Dibatalkan sesudah peringatan isi XDR.");
     const r = await api.signTransaction($("xdr").value.trim(),
       { networkPassphrase: PASSPHRASE, address: alamat });
     signed = r.signedTxXdr || r;

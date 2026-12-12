@@ -61,13 +61,13 @@ export function parseQueue(data) {
   const entries = Array.isArray(data) ? data : data?.entries;
   if (!Array.isArray(entries)) throw new Error("antrean keeper harus array atau { entries: [...] }");
   return entries.map((e, i) => {
-    if (!e || typeof e.xdr !== "string" || !e.xdr)
-      throw new Error(`entri antrean #${i} tidak punya xdr`);
+    if (!e || typeof e.xdr !== "string" || !e.xdr || e.xdr.length > 100_000)
+      throw new Error(`entri antrean #${i} tidak punya xdr (atau xdr kelewat besar)`);
     const submitAfterUnix = Number(e.submitAfterUnix ?? 0);
     if (!Number.isFinite(submitAfterUnix) || submitAfterUnix < 0)
       throw new Error(`entri antrean #${i} submitAfterUnix tidak valid: ${e.submitAfterUnix}`);
     return {
-      label: String(e.label ?? `entry-${i}`),
+      label: String(e.label ?? `entry-${i}`).slice(0, 128),
       xdr: e.xdr,
       submitAfterUnix,
       status: KEEPER_TERMINAL_STATUSES.includes(e.status) ? e.status : "pending",
@@ -81,8 +81,10 @@ export function parseQueue(data) {
 // Ringkasan XDR default untuk log / dry-run: keeper memeriksa apa yang
 // akan dia submit, bukan asal meneruskan byte dari file antrean.
 export function inspectDefaultXdr(xdr, networkPassphrase = Networks.TESTNET) {
-  const tx = TransactionBuilder.fromXDR(xdr, networkPassphrase);
+  const parsed = TransactionBuilder.fromXDR(xdr, networkPassphrase);
+  const tx = parsed.innerTransaction ?? parsed;
   return {
+    feeBump: Boolean(parsed.innerTransaction),
     source: tx.source,
     sequence: tx.sequence,
     feeStroops: tx.fee,
@@ -108,8 +110,12 @@ export function classifySubmitError(err) {
   // Fee-bump: kode luarnya tx_fee_bump_inner_failed, sebab aslinya di
   // inner_transaction. Tanpa membaca field itu, default hangus akan
   // terlihat seperti error transient dan di-retry membakar fee.
+  // Hanya result_codes dari Horizon yang dipercaya untuk vonis
+  // terminal (void/expired/failed). Pesan error bebas bisa berisi
+  // substring "tx_bad_seq" dari jalur lain dan membuat keeper
+  // menyerah pada default yang sebenarnya masih hidup.
   const text = [codes?.transaction, codes?.inner_transaction,
-    ...(codes?.operations ?? []), err?.message ?? ""].join(" ");
+    ...(codes?.operations ?? [])].join(" ");
   if (text.includes("tx_too_early")) return "too_early";
   if (text.includes("tx_bad_seq")) return "bad_seq";
   if (text.includes("tx_no_source_account")) return "no_source";
@@ -148,15 +154,26 @@ export function makeHorizonSubmitter({
   keeperKeypair = null,
   feeBumpBaseFeeStroops = null,
 } = {}) {
+  const url = new URL(horizonUrl);
+  if (url.protocol !== "https:" &&
+      !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname)))
+    throw new Error(`horizonUrl harus https (atau http localhost): ${horizonUrl}`);
+  if (feeBumpBaseFeeStroops !== null &&
+      !(feeBumpBaseFeeStroops > 0 && feeBumpBaseFeeStroops <= 10_000))
+    throw new Error("feeBumpBaseFeeStroops harus 1..10000 stroop per operasi");
   const server = new Horizon.Server(horizonUrl);
   return async function submit(xdr) {
     const inner = TransactionBuilder.fromXDR(xdr, networkPassphrase);
     let tx = inner;
     if (keeperKeypair) {
+      // Antrean yang diracuni tidak boleh membakar fee keeper untuk
+      // transaksi raksasa: default Titip <= ~12 operasi.
+      if (inner.operations.length > 20)
+        throw new Error(`keeper menolak fee-bump ${inner.operations.length} operasi (maks 20)`);
       const innerBaseFee = Math.ceil(Number(inner.fee) / inner.operations.length);
       // Fee-bump harus melebihi fee dasar transaksi dalam. 1000 stroop
       // per operasi memberi ruang saat jaringan ramai; tetap receh.
-      const baseFee = feeBumpBaseFeeStroops ?? Math.max(1000, innerBaseFee + 100);
+      const baseFee = Math.min(10_000, feeBumpBaseFeeStroops ?? Math.max(1000, innerBaseFee + 100));
       tx = TransactionBuilder.buildFeeBumpTransaction(
         keeperKeypair, String(baseFee), inner, networkPassphrase);
       tx.sign(keeperKeypair);
@@ -221,6 +238,18 @@ export async function runKeeper({
       if (e.status !== "pending") continue;
       const info = infos[i];
       const due = effectiveSubmitAfter(e, info);
+      if (info.minTime <= 0 || info.signatures < 2) {
+        // Bukan default Titip: tanpa minTime keeper akan men-submit
+        // XDR bertanda tangan apa pun dari file antrean secepatnya,
+        // dan default 2-of-3 yang sah selalu punya >=2 tanda tangan.
+        e.status = "failed";
+        e.note = info.minTime <= 0
+          ? "XDR tanpa minTime bukan default berdeadline — keeper menolak submit"
+          : `XDR hanya ${info.signatures} tanda tangan (<2) — bukan default 2-of-3 yang lengkap`;
+        log(`${e.label}: failed — ${e.note}`);
+        onUpdate(entries);
+        continue;
+      }
       if (info.maxTime > 0 && t > info.maxTime) {
         e.status = "expired";
         e.note = `jendela validitas lewat (maxTime ${info.maxTime}) sebelum sempat di-submit`;

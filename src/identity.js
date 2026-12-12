@@ -49,9 +49,18 @@ export function normalizeHandle(channel, handle) {
   return h;
 }
 
+// orderId masuk pesan kanonis (baris) dan preimage hash (pemisah):
+// newline / "|" di dalamnya membuat dua tuple berbeda bisa menghasilkan
+// byte yang sama (injeksi field). Charset ketat menutup itu.
+export const ORDER_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export function assertOrderId(orderId) {
+  if (typeof orderId !== "string" || !ORDER_ID_RE.test(orderId))
+    throw new Error("orderId harus 1-64 karakter [A-Za-z0-9._-], diawali alfanumerik");
+  return orderId;
+}
+
 function checkBindingFields({ orderId, role, channel, publicKey }) {
-  if (!orderId || Buffer.byteLength(String(orderId)) > 64)
-    throw new Error("orderId wajib ada dan maks 64 byte");
+  assertOrderId(orderId);
   if (!IDENTITY_ROLES.includes(role))
     throw new Error(`peran identitas tidak dikenal: ${role}`);
   if (!IDENTITY_CHANNELS.includes(channel))
@@ -115,8 +124,10 @@ export function verifyIdentityBinding(binding) {
 // tanda tangannya diverifikasi off-chain sebelum funding.
 export function identityHash({ orderId, role, channel, handle, publicKey }) {
   checkBindingFields({ orderId, role, channel, publicKey });
-  const preimage = ["titip:identity:v1", orderId, role, channel,
-    normalizeHandle(channel, handle), publicKey].join("|");
+  // JSON array: batas field tidak ambigu, tidak ada pemisah yang
+  // bisa diselipkan lewat isi field.
+  const preimage = JSON.stringify(["titip:identity:v2", orderId, role, channel,
+    normalizeHandle(channel, handle), publicKey]);
   return createHash("sha256").update(preimage).digest("hex");
 }
 

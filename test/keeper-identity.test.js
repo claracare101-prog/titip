@@ -54,12 +54,12 @@ assert.equal(identityRoot([arbiterBinding, sellerBinding]), okCheck.identityRoot
 assert.notEqual(identityRoot([sellerBinding, impostorBinding]), okCheck.identityRoot);
 assert.throws(() => identityRoot([arbiterBinding, impostorBinding])); // peran duplikat
 
-// Terms hash: tanpa identitas rumus lama persis; dengan identitas beda.
+// Terms hash v2: preimage JSON + asset kode:issuer; dengan identitas beda.
 const sponsored = new TitipSponsored();
 const termsArgs = { orderId, price: "20", asset: Asset.native(), feeBps: 100,
   deadlineUnix: 111, confirmDeadlineUnix: 222, description: "HP bekas" };
 assert.equal(sponsored.termsHashFor(termsArgs),
-  hashProof([orderId, "20.0000000", "XLM", 100, 111, 222, "HP bekas"].join("|")));
+  hashProof(JSON.stringify(["titip:terms:v2", orderId, "20.0000000", "XLM", 100, 111, 222, "HP bekas", null])));
 assert.notEqual(sponsored.termsHashFor({ ...termsArgs, identityRoot: okCheck.identityRoot }),
   sponsored.termsHashFor(termsArgs));
 console.log("OK identitas: binding sah, palsu ketahuan, root masuk terms hash");

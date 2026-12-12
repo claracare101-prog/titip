@@ -19,12 +19,14 @@ import {
 import {
   Titip, TESTNET, USDC_TESTNET, USDC_MAINNET,
   toStroops, fromStroops, arbiterFee, hashProof, boundProofHash,
+  termsHashFor, assetId, assertPublicKey, assertOrderId,
 } from "./titip.js";
 import { assertIdentitiesMatchParties } from "./identity.js";
 
 export {
   TESTNET, USDC_TESTNET, USDC_MAINNET,
   toStroops, fromStroops, arbiterFee, hashProof, boundProofHash,
+  termsHashFor, assetId,
 };
 
 export class TitipSponsored extends Titip {
@@ -45,14 +47,9 @@ export class TitipSponsored extends Titip {
   }
   async dataNames(E) { return this.escrowDataNames(E); }
 
-  termsHashFor({ orderId, price, asset, feeBps, deadlineUnix, confirmDeadlineUnix, description, identityRoot = null }) {
-    // Rumus sama persis dengan createEscrow v1 + app (harga ternormalisasi
-    // 7 desimal) — tidak ada drift hash antar library/app. identityRoot
-    // hanya ikut kalau binding identitas diberikan (lihat identity.js).
-    return hashProof([orderId, fromStroops(toStroops(price)),
-      asset.isNative() ? "XLM" : asset.getCode(),
-      feeBps, deadlineUnix, confirmDeadlineUnix, description,
-      ...(identityRoot ? [identityRoot] : [])].join("|"));
+  termsHashFor(args) {
+    // Satu rumus dengan titip.js + app: terms v2, asset kode:issuer.
+    return termsHashFor(args);
   }
 
   // Buat escrow 2-dari-3 cadangan tersponsori arbiter.
@@ -61,14 +58,22 @@ export class TitipSponsored extends Titip {
       asset = Asset.native(), orderId, deadlineUnix = 0,
       confirmDeadlineUnix = 0, feeBps = 100, description = "",
       fundPrice = true, identities = null }) {
+    assertPublicKey(sellerPublicKey, "sellerPublicKey");
     const parties = [buyer.publicKey(), sellerPublicKey, arbiter.publicKey()];
     if (new Set(parties).size !== 3) throw new Error("tiga pihak harus berbeda");
-    if (!orderId || Buffer.byteLength(orderId) > 64) throw new Error("orderId wajib, maks 64 byte");
+    assertOrderId(orderId);
+    if (!Number.isInteger(deadlineUnix) || deadlineUnix < 0 ||
+        !Number.isInteger(confirmDeadlineUnix) || confirmDeadlineUnix < 0)
+      throw new Error("deadline harus unix integer >= 0");
+    if (Buffer.byteLength(String(description)) > 512)
+      throw new Error("description maks 512 byte");
     const price = fromStroops(toStroops(amount));
     if (toStroops(price) <= 0n) throw new Error("amount harus positif");
     arbiterFee(price, feeBps); // validasi feeBps 0..1000
     const now = Math.floor(Date.now() / 1000);
     if (deadlineUnix && deadlineUnix <= now) throw new Error("deadline kirim harus di masa depan");
+    if (confirmDeadlineUnix && confirmDeadlineUnix <= now)
+      throw new Error("deadline konfirmasi harus di masa depan");
     if (confirmDeadlineUnix && deadlineUnix && confirmDeadlineUnix <= deadlineUnix)
       throw new Error("deadline konfirmasi harus sesudah deadline kirim");
     const identityRoot = identities
@@ -120,42 +125,105 @@ export class TitipSponsored extends Titip {
     return { price, ...receipt };
   }
 
-  // Verifikasi default sebelum funding — dalam, bukan permukaan:
-  // identitas penanda tangan (hint buyer+arbiter), nominal/asset/fee/
-  // tujuan merge tiap operasi, tidak ada pembayaran ke pihak asing,
-  // sequence + jendela waktu persis.
+  // Verifikasi default sebelum funding — template persis, bukan
+  // daftar putih longgar. Versi lama hanya memeriksa hint tanda
+  // tangan (4 byte terakhir public key, bisa dipalsukan dengan byte
+  // sampah berhias hint yang benar), tujuan pembayaran, dan tipe
+  // operasi. Itu meloloskan dua serangan arbiter sendirian:
+  //   1. tanda tangan arbiter palsu (hint benar, signature sampah)
+  //      -> buyer mendanai, default mati tx_bad_auth, dana terkunci;
+  //   2. operasi ekstra bersumber buyer (payment buyer->arbiter,
+  //      setOptions menambah signer di akun buyer) di dalam default
+  //      yang buyer tanda tangani -> buyer terkuras / akunnya diambil
+  //      alih saat keeper men-submit default sesudah deadline.
+  // Sekarang: tiap tanda tangan diverifikasi kriptografis terhadap
+  // hash transaksi dan harus milik buyer/arbiter (seller boleh ikut,
+  // tanda tangan asing/palsu menolak), dan urutan operasi harus
+  // persis pola close-out: bayar harga, bayar fee, threshold 0,
+  // hapus data, lepas trustline asset yang benar, lepas tiga signer,
+  // merge ke arbiter — semua bersumber escrow, tanpa operasi lain,
+  // fee jaringan dibatasi.
   verifyDefaults(defaults, { buyerPublicKey, sellerPublicKey, arbiterPublicKey,
       amount, asset = Asset.native(), feeBps = 100,
       shipDeadlineUnix, confirmDeadlineUnix, escrowSequence = null, escrowPublicKey = null }) {
-    const hint = (pk) => Buffer.from(Keypair.fromPublicKey(pk).signatureHint()).toString("hex");
-    const assetId = asset.isNative() ? "XLM" : `${asset.getCode()}:${asset.getIssuer()}`;
+    const assetIdWanted = assetId(asset);
     const price = fromStroops(toStroops(amount));
     const fee = arbiterFee(price, feeBps);
+    const parties = [buyerPublicKey, sellerPublicKey, arbiterPublicKey];
     const check = (xdr, { dest, feeAmount, minTime }) => {
       const tx = TransactionBuilder.fromXDR(xdr, this.config.networkPassphrase);
-      const d = this.decodeXdr(xdr);
-      const hints = tx.signatures.map((sig) => Buffer.from(sig.hint.value ?? sig.hint).toString("hex"));
-      const pays = d.operations.filter((o) => o.type === "payment");
-      const merge = d.operations.find((o) => o.type === "accountMerge");
+      const escrow = escrowPublicKey ?? tx.source;
       const net = fromStroops(toStroops(price) - toStroops(feeAmount));
+      // Tanda tangan: kriptografis, bukan hint.
+      const verifiedBy = new Set();
+      let allSignaturesValid = tx.signatures.length > 0;
+      for (const sig of tx.signatures) {
+        const owner = parties.find((pk) => {
+          try { return Keypair.fromPublicKey(pk).verify(tx.hash(), sig.signature); }
+          catch { return false; }
+        });
+        if (!owner) allSignaturesValid = false; else verifiedBy.add(owner);
+      }
+      // Template operasi persis pola closeOutOps.
+      const ops = tx.operations;
+      let i = 0;
+      const isPay = (op, destination, amt) => op?.type === "payment" &&
+        (op.source ?? tx.source) === escrow && op.destination === destination &&
+        fromStroops(toStroops(op.amount)) === amt && assetId(op.asset) === assetIdWanted;
+      const mainPaymentExact = isPay(ops[i], dest, net); i += 1;
+      let feeExact = true;
+      if (toStroops(feeAmount) > 0n) { feeExact = isPay(ops[i], arbiterPublicKey, feeAmount); i += 1; }
+      const t = ops[i]; i += 1;
+      const thresholdZeroExact = t?.type === "setOptions" &&
+        (t.source ?? tx.source) === escrow && !t.signer &&
+        t.masterWeight === undefined && t.homeDomain === undefined &&
+        t.inflationDest === undefined && !t.setFlags && !t.clearFlags &&
+        t.lowThreshold === 0 && t.medThreshold === 0 && t.highThreshold === 0;
+      const dataNames = [];
+      while (ops[i]?.type === "manageData") {
+        const op = ops[i]; i += 1;
+        if ((op.source ?? tx.source) === escrow &&
+            (op.value === undefined || op.value === null)) dataNames.push(op.name);
+        else dataNames.push(null);
+      }
+      const dataDeletesExact = dataNames.length > 0 &&
+        dataNames.every((n) => typeof n === "string" && n.length > 0) &&
+        new Set(dataNames).size === dataNames.length;
+      let trustlineExact = true;
+      if (!asset.isNative()) {
+        const op = ops[i]; i += 1;
+        trustlineExact = op?.type === "changeTrust" &&
+          (op.source ?? tx.source) === escrow && assetId(op.line ?? op.asset) === assetIdWanted &&
+          fromStroops(toStroops(op.limit)) === "0.0000000";
+      }
+      const removed = [];
+      while (ops[i]?.type === "setOptions" && ops[i]?.signer) {
+        const op = ops[i]; i += 1;
+        if ((op.source ?? tx.source) === escrow &&
+            op.signer.ed25519PublicKey && op.signer.weight === 0 &&
+            op.masterWeight === undefined && op.lowThreshold === undefined)
+          removed.push(op.signer.ed25519PublicKey);
+        else removed.push(null);
+      }
+      const signerRemovalExact = removed.length === 3 &&
+        parties.every((pk) => removed.includes(pk));
+      const merge = ops[i]; i += 1;
+      const mergeExact = merge?.type === "accountMerge" &&
+        (merge.source ?? tx.source) === escrow &&
+        merge.destination === arbiterPublicKey;
       return {
-        sourceIsEscrow: !escrowPublicKey || d.source === escrowPublicKey,
-        opsWhitelisted: d.operations.every((o) =>
-          ["payment","setOptions","manageData","changeTrust","accountMerge"].includes(o.type)),
-        signedByBuyer: hints.includes(hint(buyerPublicKey)),
-        signedByArbiter: hints.includes(hint(arbiterPublicKey)),
-        mainPaymentExact: pays.some((o) => o.destination === dest &&
-          fromStroops(toStroops(o.amount)) === net && o.asset === assetId),
-        feeExact: toStroops(feeAmount) === 0n
-          ? !pays.some((o) => o.destination === arbiterPublicKey)
-          : pays.some((o) => o.destination === arbiterPublicKey &&
-              fromStroops(toStroops(o.amount)) === feeAmount && o.asset === assetId),
-        noForeignPayment: pays.every((o) =>
-          [dest, arbiterPublicKey].includes(o.destination)),
-        mergeToArbiter: merge?.destination === arbiterPublicKey,
-        windowExact: Number(d.timeBounds?.minTime) === minTime &&
-          Number(d.timeBounds?.maxTime) === minTime + 30 * 86400,
-        sequence: d.sequence,
+        sourceIsEscrow: tx.source === escrow && !tx.innerTransaction,
+        signedByBuyer: verifiedBy.has(buyerPublicKey),
+        signedByArbiter: verifiedBy.has(arbiterPublicKey),
+        allSignaturesValid,
+        mainPaymentExact, feeExact, thresholdZeroExact, dataDeletesExact,
+        trustlineExact, signerRemovalExact, mergeToArbiter: mergeExact,
+        noExtraOperations: i === ops.length,
+        feeCapped: BigInt(tx.fee) <= BigInt(ops.length) * 1000n,
+        noMemo: !tx.memo || tx.memo.type === "none",
+        windowExact: Number(tx.timeBounds?.minTime) === minTime &&
+          Number(tx.timeBounds?.maxTime) === minTime + 30 * 86400,
+        sequence: tx.sequence,
       };
     };
     const c1 = check(defaults.phase1Refund.xdr,
@@ -178,7 +246,8 @@ export class TitipSponsored extends Titip {
   // (anchor proof / ubah threshold / tambah signer sebelum buyer
   // mendanai) harus ketahuan di sini, bukan sesudah uang masuk.
   async verifyEscrowReady({ escrowPublicKey: E, buyerPublicKey,
-      sellerPublicKey, arbiterPublicKey, termsHash, identityRoot = null }) {
+      sellerPublicKey, arbiterPublicKey, termsHash, identityRoot = null,
+      asset = null }) {
     const a = await this.server.loadAccount(E);
     const signers = Object.fromEntries(a.signers.map((x) => [x.key, x.weight]));
     const checks = {
@@ -203,6 +272,16 @@ export class TitipSponsored extends Titip {
           .toString("utf8") === identityRoot.slice(0, 64),
       noPriceYet: a.balances.every((b) => b.asset_type === "native" ||
         toStroops(b.balance) === 0n),
+      // Trustline harus persis asset order (kode+issuer). Trustline
+      // USDC issuer palsu / trustline ekstra membuat default gagal
+      // di accountMerge (subentry sisa) sesudah buyer mendanai.
+      trustlineExact: !asset || (() => {
+        const nonNative = a.balances.filter((b) => b.asset_type !== "native");
+        return asset.isNative() ? nonNative.length === 0
+          : nonNative.length === 1 &&
+            nonNative[0].asset_code === asset.getCode() &&
+            nonNative[0].asset_issuer === asset.getIssuer();
+      })(),
     };
     if (!Object.values(checks).every(Boolean))
       throw new Error(`escrow tidak siap didanai: ${JSON.stringify(checks)}`);

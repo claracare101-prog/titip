@@ -37,6 +37,10 @@ const routes = {
   // 2. Buyer kunci 20 USDC ke escrow 2-dari-3 + deadline refund pre-signed.
   async lock({ orderId = "HP-SECOND-001", deadlineMinutes = 3 } = {}) {
     if (!s || s.step !== "siap-kunci") throw new Error("mulai demo dulu, lalu kunci sekali saja");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(orderId))
+      throw new Error("orderId tidak valid");
+    if (!Number.isFinite(deadlineMinutes) || deadlineMinutes < 1 || deadlineMinutes > 10080)
+      throw new Error("deadlineMinutes harus 1..10080");
     const deadlineUnix = Math.floor(Date.now() / 1000) + deadlineMinutes * 60;
     const confirmDeadlineUnix = deadlineUnix + deadlineMinutes * 60;
     const escrow = await titip.createEscrow({
@@ -65,6 +69,8 @@ const routes = {
   // auto-release fase-2 pre-signed yang berlaku.
   async proof({ proofText = "JNE-REG-8829104471, foto paket + nomor seri" } = {}) {
     if (!s || s.step !== "terkunci") throw new Error("kunci dana dulu");
+    if (typeof proofText !== "string" || proofText.length > 512)
+      throw new Error("proofText maks 512 karakter");
     const { proof, note } = await titip.confirmShipment({
       escrowPublicKey: s.escrow.escrowPublicKey, orderId: s.orderId, proofText,
       seller: s.seller, arbiter: s.arbiter, buyerPublicKey: s.buyer.publicKey(),
@@ -94,7 +100,11 @@ const routes = {
   },
   // 4b. Seller kabur: sesudah deadline siapa pun submit refund pre-signed.
   // Decode XDR untuk halaman wallet: manusia periksa isi sebelum sign.
-  async decode({ xdr }) { return titip.decodeXdr(xdr); },
+  async decode({ xdr }) {
+    if (typeof xdr !== "string" || !xdr || xdr.length > 100_000)
+      throw new Error("xdr tidak valid / kelewat besar");
+    return titip.decodeXdr(xdr);
+  },
   async deadlineRefund() {
     if (!s?.refundXdr) throw new Error("belum ada refund pre-signed");
     const refund = await titip.submitXdr(s.refundXdr);
@@ -105,7 +115,16 @@ const routes = {
 
 const server = createServer(async (req, res) => {
   const send = (code, body, type = "application/json") => {
-    res.writeHead(code, { "content-type": type });
+    res.writeHead(code, {
+      "content-type": type,
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer",
+      "content-security-policy":
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
+        "style-src 'self' 'unsafe-inline'; connect-src 'self' https://horizon-testnet.stellar.org; " +
+        "frame-ancestors 'none'; base-uri 'none'",
+    });
     res.end(type === "application/json" ? JSON.stringify(body) : body);
   };
   try {
@@ -115,8 +134,19 @@ const server = createServer(async (req, res) => {
       return send(200, await readFile(new URL("./public/index.html", import.meta.url), "utf8"), "text/html");
     const name = req.url.replace("/api/", "");
     if (req.method === "POST" && routes[name]) {
+      // Server demo memegang kunci sesaat di memori: POST lintas
+      // origin (CSRF dari situs lain yang sedang dibuka) dan body
+      // raksasa (DoS memori) ditolak sebelum route jalan.
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${req.headers.host}`)
+        return send(403, { error: "origin tidak dikenal" });
+      if (!String(req.headers["content-type"] ?? "").includes("application/json"))
+        return send(415, { error: "content-type harus application/json" });
       let raw = "";
-      for await (const chunk of req) raw += chunk;
+      for await (const chunk of req) {
+        raw += chunk;
+        if (raw.length > 65_536) return send(413, { error: "body kelewat besar" });
+      }
       return send(200, await routes[name](raw ? JSON.parse(raw) : {}));
     }
     send(404, { error: "tidak ada" });
@@ -124,4 +154,6 @@ const server = createServer(async (req, res) => {
     send(500, { error: String(err.message || err) });
   }
 });
-server.listen(4173, () => console.log("Titip UI: http://localhost:4173"));
+// Bind localhost saja: demo ini memegang kunci tiga pihak sesaat,
+// tidak boleh terjangkau dari LAN/internet.
+server.listen(4173, "127.0.0.1", () => console.log("Titip UI: http://localhost:4173"));

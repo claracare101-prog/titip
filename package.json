@@ -6,10 +6,10 @@
   "scripts": {
     "demo": "node demo.js",
     "ui": "node server.js",
-    "test": "node test/unit.test.js && node test/keeper-identity.test.js && node test/refund.test.js && node test/usdc-deadline.test.js && node test/two-phase.test.js && node test/dispute.test.js",
+    "test": "node test/unit.test.js && node test/security.test.js && node test/keeper-identity.test.js && node test/refund.test.js && node test/usdc-deadline.test.js && node test/two-phase.test.js && node test/dispute.test.js",
     "test:sponsored": "node test/sponsored.test.js && node test/phase2-sponsored.test.js && node test/atomic.test.js",
     "test:all": "npm test && npm run test:sponsored",
-    "ci": "node test/unit.test.js && node test/keeper-identity.test.js && node --check src/titip.js && node --check src/sponsored.js && node --check src/keeper.js && node --check src/identity.js && node --check scripts/keeper.mjs && node --check demo.js && node --check server.js && node --check scripts/benchmark.mjs",
+    "ci": "node test/unit.test.js && node test/security.test.js && node test/keeper-identity.test.js && node --check src/titip.js && node --check src/sponsored.js && node --check src/keeper.js && node --check src/identity.js && node --check scripts/keeper.mjs && node --check demo.js && node --check server.js && node --check scripts/benchmark.mjs",
     "keeper": "node scripts/keeper.mjs",
     "benchmark": "node scripts/benchmark.mjs"
   },

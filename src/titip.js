@@ -30,14 +30,16 @@ import {
   Keypair,
   Networks,
   Operation,
+  StrKey,
   TransactionBuilder,
 } from "@stellar/stellar-sdk";
 import { createHash } from "node:crypto";
-import { assertIdentitiesMatchParties } from "./identity.js";
+import { assertIdentitiesMatchParties, assertOrderId } from "./identity.js";
 
 export {
   normalizeHandle, canonicalIdentityMessage, signIdentityBinding,
   verifyIdentityBinding, identityHash, identityRoot, verifyOrderIdentities,
+  assertOrderId, ORDER_ID_RE,
 } from "./identity.js";
 
 export const TESTNET = {
@@ -76,7 +78,7 @@ export function fromStroops(stroops) {
   return `${neg ? "-" : ""}${v / 10_000_000n}.${String(v % 10_000_000n).padStart(7, "0")}`;
 }
 export function arbiterFee(amount, feeBps = 100) {
-  if (!(feeBps >= 0 && feeBps <= 1000)) throw new Error("feeBps harus 0..1000 (maks 10%)");
+  if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 1000) throw new Error("feeBps harus 0..1000 (maks 10%)");
   return fromStroops((toStroops(amount) * BigInt(feeBps)) / 10_000n);
 }
 
@@ -86,7 +88,32 @@ export function hashProof(text) {
 // Bukti terikat ke order+escrow: hash yang sama tidak bisa dipakai
 // ulang untuk order lain.
 export function boundProofHash({ orderId, escrowPublicKey, proofText }) {
-  return hashProof(`${orderId}|${escrowPublicKey}|${proofText}`);
+  assertOrderId(orderId);
+  if (!StrKey.isValidEd25519PublicKey(escrowPublicKey ?? ""))
+    throw new Error("escrowPublicKey tidak valid");
+  return hashProof(JSON.stringify(["titip:proof:v2", orderId, escrowPublicKey, String(proofText)]));
+}
+
+// Terms hash v2: preimage JSON (batas field tidak ambigu) dan asset
+// diikat kode+ISSUER, bukan kode saja. Versi lama hanya mengikat
+// "USDC", jadi USDC palsu dari issuer lain menghasilkan terms hash
+// yang sama persis dengan USDC Circle. Escrow testnet lama (terms v1)
+// tidak akan cocok dengan pemeriksa v2 — buat order baru, jangan
+// mendanai escrow lama dengan app/library baru.
+export function assetId(asset) {
+  return asset.isNative() ? "XLM" : `${asset.getCode()}:${asset.getIssuer()}`;
+}
+export function termsHashFor({ orderId, price, asset, feeBps, deadlineUnix,
+    confirmDeadlineUnix, description = "", identityRoot = null }) {
+  assertOrderId(orderId);
+  return hashProof(JSON.stringify(["titip:terms:v2", orderId,
+    fromStroops(toStroops(price)), assetId(asset), feeBps,
+    deadlineUnix, confirmDeadlineUnix, description, identityRoot]));
+}
+export function assertPublicKey(pk, label = "public key") {
+  if (!StrKey.isValidEd25519PublicKey(pk ?? ""))
+    throw new Error(`${label} bukan alamat Stellar yang valid: ${pk}`);
+  return pk;
 }
 
 export class Titip {
@@ -140,11 +167,20 @@ export class Titip {
   // public key para pihak terikat on-chain sejak dana dikunci.
   // Tanpa identities, perilaku dan terms hash persis seperti semula.
   async createEscrow({ buyer, sellerPublicKey, arbiterPublicKey, amountXlm, amount, asset = Asset.native(), orderId, deadlineUnix = 0, confirmDeadlineUnix = 0, feeBps = 100, description = "", proofSlots = 1, identities = null }) {
+    assertPublicKey(sellerPublicKey, "sellerPublicKey");
+    assertPublicKey(arbiterPublicKey, "arbiterPublicKey");
     const parties = [buyer.publicKey(), sellerPublicKey, arbiterPublicKey];
     if (new Set(parties).size !== 3)
       throw new Error("buyer, seller, arbiter harus tiga akun berbeda — signer duplikat meruntuhkan 2-dari-3 jadi satu orang");
-    if (!orderId || Buffer.byteLength(orderId) > 64)
-      throw new Error("orderId wajib ada dan maks 64 byte");
+    assertOrderId(orderId);
+    arbiterFee(amount ?? amountXlm, feeBps); // feeBps integer 0..1000
+    if (!Number.isInteger(proofSlots) || proofSlots < 0 || proofSlots > 8)
+      throw new Error("proofSlots harus integer 0..8");
+    if (!Number.isInteger(deadlineUnix) || deadlineUnix < 0 ||
+        !Number.isInteger(confirmDeadlineUnix) || confirmDeadlineUnix < 0)
+      throw new Error("deadline harus unix integer >= 0");
+    if (Buffer.byteLength(String(description)) > 512)
+      throw new Error("description maks 512 byte");
     const priceStroops = toStroops(amount ?? amountXlm);
     if (priceStroops <= 0n) throw new Error("amount harus positif");
     const price = fromStroops(priceStroops);
@@ -170,9 +206,8 @@ export class Titip {
     // deskripsi barang — tidak bisa diganti diam-diam di tengah order.
     // Dengan identities, identityRoot ikut di preimage: mengganti
     // handle/kunci seller atau arbiter mengubah terms hash.
-    const termsHash = hashProof([orderId, price, asset.isNative() ? "XLM" : asset.getCode(),
-      feeBps, deadlineUnix, confirmDeadlineUnix, description,
-      ...(identityRoot ? [identityRoot] : [])].join("|"));
+    const termsHash = termsHashFor({ orderId, price, asset, feeBps,
+      deadlineUnix, confirmDeadlineUnix, description, identityRoot });
     // +0,01 XLM buffer fee: saldo persis di cadangan membuat tx bukti
     // gagal op_low_reserve karena fee-nya sendiri.
     const reserveStroops = BigInt(2 + 3 + dataEntries + proofSlots + (asset.isNative() ? 0 : 1)) * 5_000_000n + 100_000n;
@@ -420,8 +455,18 @@ export class Titip {
 
   // Tanda tangan tambahan atas XDR (mis. buyer menyetujui refund
   // fase-2, atau pihak mana pun menandatangani dari wallet sendiri).
-  signXdr(xdr, keypair) {
+  // Menandatangani XDR mentah adalah blind-signing kalau pemanggil
+  // belum decodeXdr + memeriksa warnings-nya. expectedSource membuat
+  // penolakan mekanis untuk XDR yang sumbernya bukan yang dijanjikan
+  // pengirim link; fee-bump ditolak kecuali eksplisit (keeper yang
+  // memang membayar fee memakai jalur keeper, bukan ini).
+  signXdr(xdr, keypair, { expectedSource = null, allowFeeBump = false } = {}) {
     const tx = TransactionBuilder.fromXDR(xdr, this.config.networkPassphrase);
+    if (tx.innerTransaction && !allowFeeBump)
+      throw new Error("XDR fee-bump: tanda tangan transaksi dalamnya, bukan bungkusnya");
+    const source = tx.innerTransaction ? tx.innerTransaction.source : tx.source;
+    if (expectedSource && source !== expectedSource)
+      throw new Error(`sumber XDR ${source} != yang diharapkan ${expectedSource} — jangan tanda tangan`);
     tx.sign(keypair);
     return tx.toXDR();
   }
@@ -432,27 +477,77 @@ export class Titip {
   }
 
   // Ringkasan XDR untuk diperiksa manusia sebelum tanda tangan di
-  // wallet sendiri: sumber, sequence, jendela waktu, tiap operasi.
+  // wallet sendiri. SEMUA field operasi diserialkan (bukan daftar
+  // putih field): daftar putih lama menyembunyikan bumpTo,
+  // sendAsset/destAsset path payment (issuer palsu tak terlihat),
+  // homeDomain/inflationDest/flags setOptions, clawback, dan signer
+  // sha256Hash/ed25519SignedPayload — persis field yang dipakai
+  // blind-signing. Asset selalu kode:issuer. Fee-bump ditandai dan
+  // pembayar fee-nya ditampilkan; yang ditandatangani wallet adalah
+  // transaksi dalamnya.
   decodeXdr(xdr) {
-    const tx = TransactionBuilder.fromXDR(xdr, this.config.networkPassphrase);
+    const parsed = TransactionBuilder.fromXDR(xdr, this.config.networkPassphrase);
+    const isFeeBump = Boolean(parsed.innerTransaction);
+    const tx = isFeeBump ? parsed.innerTransaction : parsed;
+    const ser = (v) => {
+      if (v === undefined || v === null) return v ?? null;
+      if (typeof v === "bigint") return v.toString();
+      if (v instanceof Asset) return assetId(v);
+      if (Buffer.isBuffer(v) || v instanceof Uint8Array)
+        return "0x" + Buffer.from(v).toString("hex");
+      if (Array.isArray(v)) return v.map(ser);
+      if (typeof v === "object") {
+        if (typeof v.toXDR === "function") {
+          try { return { xdr: v.toXDR("base64") }; } catch { /* lanjut generik */ }
+        }
+        return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ser(x)]));
+      }
+      return v;
+    };
+    const warnings = [];
+    if (isFeeBump) warnings.push(
+      `fee-bump: fee dibayar ${parsed.feeSource}, transaksi dalam sumber ${tx.source} — periksa transaksi dalamnya`);
+    const operations = tx.operations.map((op) => {
+      const o = { type: op.type, source: op.source ?? tx.source };
+      for (const [k, v] of Object.entries(op)) {
+        if (k === "type" || k === "source" || v === undefined) continue;
+        o[k] = ser(v);
+      }
+      // Kompatibilitas: signer ringkas + value manageData terbaca.
+      if (op.signer) {
+        const sg = op.signer;
+        o.signer = {
+          key: sg.ed25519PublicKey
+            ?? (sg.sha256Hash ? "sha256Hash:0x" + Buffer.from(sg.sha256Hash).toString("hex") : null)
+            ?? (sg.preAuthTx ? "preAuthTx:0x" + Buffer.from(sg.preAuthTx).toString("hex") : null)
+            ?? sg.ed25519SignedPayload ?? JSON.stringify(ser(sg)),
+          weight: sg.weight,
+        };
+        if (!sg.ed25519PublicKey && sg.weight > 0) warnings.push(
+          `signer bukan ed25519 (preauth/hashX/signed-payload) weight ${sg.weight} di ${o.source} — jalur blind-signing, jangan tanda tangan`);
+      }
+      if (op.asset) o.asset = assetId(op.asset);
+      if (op.value !== undefined && op.value !== null)
+        o.value = Buffer.isBuffer(op.value) ? op.value.toString("utf8") : String(op.value);
+      if (op.type === "bumpSequence") warnings.push(
+        `bumpSequence ke ${op.bumpTo}: membakar sequence ${o.source}, bisa menghanguskan default pre-signed`);
+      if (op.type === "clawback" || op.type === "clawbackClaimableBalance")
+        warnings.push(`clawback dari ${op.from ?? o.source}: issuer menarik asset kembali`);
+      if (op.type === "invokeHostFunction" || op.type === "extendFootprintTtl" ||
+          op.type === "restoreFootprint")
+        warnings.push(`${op.type}: panggilan Soroban tidak terbaca dari ringkasan ini — jangan tanda tangan membabi buta`);
+      if (op.type === "setOptions" && (op.homeDomain || op.inflationDest ||
+          op.setFlags || op.clearFlags))
+        warnings.push(`setOptions mengubah homeDomain/inflationDest/flags di ${o.source}`);
+      return o;
+    });
     return {
       source: tx.source, sequence: tx.sequence, feeStroops: tx.fee,
+      ...(isFeeBump ? { feeBump: { feeSource: parsed.feeSource,
+        feeStroops: parsed.fee, signatures: parsed.signatures.length } } : {}),
       memo: tx.memo && tx.memo.type !== "none" ? { type: tx.memo.type, value: String(tx.memo.value) } : null,
       timeBounds: tx.timeBounds ?? null, signatures: tx.signatures.length,
-      operations: tx.operations.map((op) => {
-        const o = { type: op.type, source: op.source ?? tx.source };
-        for (const k of ["destination", "amount", "startingBalance", "name", "masterWeight", "lowThreshold", "medThreshold", "highThreshold", "limit", "sendMax", "destAmount", "sponsoredId"])
-          if (op[k] !== undefined) o[k] = String(op[k]);
-        if (op.asset) o.asset = op.asset.isNative() ? "XLM" : `${op.asset.getCode()}:${op.asset.getIssuer()}`;
-        if (op.signer) o.signer = {
-          // Semua tipe signer ditampilkan: preauthTx/hashX adalah jalur
-          // blind-signing klasik, tidak boleh tersembunyi dari pemeriksa.
-          key: op.signer.ed25519PublicKey ?? op.signer.preAuthTx ?? op.signer.hashX ?? op.signer.signedPayload ?? JSON.stringify(op.signer),
-          weight: op.signer.weight,
-        };
-        if (op.value) o.value = Buffer.isBuffer(op.value) ? op.value.toString("utf8") : String(op.value);
-        return o;
-      }),
+      warnings, operations,
     };
   }
 
