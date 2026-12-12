@@ -10,8 +10,10 @@ Submit pakai akun Clara, jauh sebelum deadline. Fee >$0 = STOP.
   kabur dana sendirian, bukti kirim ter-anchor hash on-chain.
 - Deskripsi: pakai README repo (masalah rekber manual, mekanisme,
   cara run satu perintah, tx testnet, batas jujur).
-- Tx bukti testnet:
-  - escrow ba1687d87889b8a4cbb18ec6757f018cdef4330807ba1d98fb8b4e2420eb947f
-  - bukti 405eab60253a07ab1060a5823eb4f827abd6f02cf4dc3fb9e751623cabfc2b3b
-  - rilis fe79b39c0fd09bedd3cf2dc9144802a18d3440a6f2cff07ecc666e201abc0cfe
-- Demo video: opsional, skip kecuali juri internal minta.
+- Tx bukti testnet (USDC + fee + deadline):
+  - swap USDC be0f6c7e18db637e306beee5a307ef6ede5b11dda920cbe9b2a28b757ee50f8a
+  - escrow 27c167527ef21186499e8c8ba59e153195f875bd2e8ababf910611c4b9b54e58
+  - bukti 726ba5c9436b53c703a5ff3f917ae4af5647029ea3729cd55b607243a60c282a
+  - rilis+fee 69d9d8dbfa1099a495905638a8486b3f0f9516cd3adba84a1a94b2883046abeb
+  - refund deadline 065c7c978d80fce6624d909b5680f31f7440b815ec4755367badf4468a2afecd
+- Demo video: demo.mp4 di repo. UI: npm run ui.

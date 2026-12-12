@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Titip — rekber tanpa perantara pegang uang</title>
+<style>
+  :root{--kertas:#f6f1e7;--tinta:#26221c;--merah:#b3402a;--hijau:#2e6b4f;--garis:#d8cdb8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--kertas);color:var(--tinta);
+    font:16px/1.55 Georgia,'Times New Roman',serif}
+  main{max-width:720px;margin:0 auto;padding:28px 18px 60px}
+  h1{font-size:44px;margin:0;letter-spacing:-1px}
+  h1 span{color:var(--merah)}
+  .sub{margin:4px 0 22px;font-style:italic;color:#5c5546}
+  .nota{background:#fffdf7;border:1px solid var(--garis);border-radius:4px;
+    padding:18px 20px;box-shadow:0 2px 0 var(--garis)}
+  .nota h2{margin:0 0 6px;font-size:19px}
+  .harga{display:flex;justify-content:space-between;border-bottom:1px dashed var(--garis);padding:6px 0}
+  .harga b{font-variant-numeric:tabular-nums}
+  ol.langkah{padding-left:22px}
+  ol.langkah li{margin:14px 0;color:#8a8172}
+  ol.langkah li.aktif{color:var(--tinta)}
+  ol.langkah li.beres{color:var(--hijau)}
+  button{font:600 15px Georgia,serif;background:var(--tinta);color:var(--kertas);
+    border:0;border-radius:4px;padding:10px 16px;cursor:pointer;margin-top:6px}
+  button:disabled{opacity:.35;cursor:wait}
+  button.bahaya{background:var(--merah)}
+  .tx{font:13px ui-monospace,monospace;word-break:break-all}
+  .tx a{color:var(--hijau)}
+  #saldo{display:none;margin-top:18px}
+  #galat{color:var(--merah);font-weight:700}
+  footer{margin-top:26px;font-size:14px;color:#5c5546}
+</style>
+</head>
+<body>
+<main>
+  <h1>Titip<span>.</span></h1>
+  <p class="sub">Rekber jual-beli online, tapi perantaranya tidak pernah
+  memegang uangnya. Dana terkunci 2-dari-3 di Stellar: buyer, seller,
+  arbiter — tidak ada yang bisa kabur sendirian.</p>
+
+  <section class="nota">
+    <h2>Nota order demo — HP second, kirim antar kota</h2>
+    <div class="harga"><span>Harga barang</span><b>20,00 USDC</b></div>
+    <div class="harga"><span>Fee arbiter (1%, otomatis saat rilis)</span><b>0,20 USDC</b></div>
+    <div class="harga"><span>Seller terima</span><b>19,80 USDC</b></div>
+    <div class="harga"><span>Deadline kirim</span><b>3 menit (demo) — lewat itu refund jalan sendiri</b></div>
+
+    <ol class="langkah" id="langkah">
+      <li class="aktif"><b>Siapkan tiga akun testnet</b> dan buyer tukar
+        XLM jadi 20 USDC Circle lewat DEX Stellar.<br>
+        <button data-api="start">Mulai demo</button></li>
+      <li><b>Buyer kunci 20 USDC</b> ke escrow 2-dari-3. Refund deadline
+        ditandatangani di muka — seller tidak kirim, uang balik tanpa
+        perlu arbiter online.<br>
+        <button data-api="lock" disabled>Kunci dana</button></li>
+      <li><b>Seller kirim barang</b>, hash resi di-anchor on-chain.<br>
+        <button data-api="proof" disabled>Anchor bukti kirim</button></li>
+      <li><b>Barang sampai</b> — rilis ke seller, fee arbiter terpotong
+        otomatis. Atau biarkan deadline lewat dan jalankan refund.<br>
+        <button data-api="release" disabled>Rilis ke seller</button>
+        <button data-api="deadlineRefund" class="bahaya" disabled>Refund deadline</button></li>
+    </ol>
+    <p id="galat"></p>
+    <div id="saldo" class="nota">
+      <h2>Saldo USDC</h2>
+      <div class="harga"><span>Buyer</span><b id="s-buyer">–</b></div>
+      <div class="harga"><span>Seller</span><b id="s-seller">–</b></div>
+      <div class="harga"><span>Arbiter</span><b id="s-arbiter">–</b></div>
+    </div>
+    <div id="bukti"></div>
+  </section>
+
+  <footer>Semua transaksi nyata di Stellar testnet — klik hash-nya,
+  cek sendiri di stellar.expert. Kunci demo dibuat sesaat di server
+  lokal; produk aslinya tiap pihak tanda tangan dari wallet sendiri.</footer>
+</main>
+<script>
+const urutan = ["start","lock","proof","release"];
+document.querySelectorAll("button[data-api]").forEach(btn => {
+  btn.onclick = async () => {
+    btn.disabled = true;
+    document.getElementById("galat").textContent = "";
+    try {
+      const r = await fetch("/api/" + btn.dataset.api, {method:"POST", body:"{}"});
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || r.status);
+      tampil(data);
+      const i = urutan.indexOf(btn.dataset.api);
+      document.querySelectorAll("#langkah li").forEach((li, j) => {
+        li.className = j <= i ? "beres" : (j === i + 1 ? "aktif" : "");
+      });
+      const berikut = urutan[i + 1];
+      document.querySelectorAll("button[data-api]").forEach(b => {
+        b.disabled = !(b.dataset.api === berikut ||
+          (berikut === "release" && b.dataset.api === "deadlineRefund"));
+      });
+    } catch (e) {
+      document.getElementById("galat").textContent = "Gagal: " + e.message;
+      btn.disabled = false;
+    }
+  };
+});
+function tampil(data) {
+  if (data.balances) {
+    document.getElementById("saldo").style.display = "block";
+    for (const k of ["buyer","seller","arbiter"])
+      document.getElementById("s-" + k).textContent = data.balances[k] + " USDC";
+  }
+  for (const k of ["swap","escrow","proof","release","refund"]) {
+    if (data[k]?.url) {
+      const p = document.createElement("p");
+      p.className = "tx";
+      p.innerHTML = k + ': <a target="_blank" href="' + data[k].url + '">' + data[k].hash + "</a>";
+      document.getElementById("bukti").appendChild(p);
+    }
+  }
+}
+</script>
+</body>
+</html>

@@ -36,6 +36,22 @@ export const TESTNET = {
   explorerTx: (hash) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
 };
 
+export const USDC_TESTNET = new Asset(
+  "USDC",
+  "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", // Circle, testnet
+);
+export const USDC_MAINNET = new Asset(
+  "USDC",
+  "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN", // Circle, mainnet
+);
+
+// Fee arbiter dihitung dari harga, dibulatkan ke stroop (7 desimal).
+// 100 bps = 1%, pola fee rekber manual di forum.
+export function arbiterFee(amount, feeBps = 100) {
+  if (!(feeBps >= 0 && feeBps <= 1000)) throw new Error("feeBps harus 0..1000 (maks 10%)");
+  return (Math.floor(Number(amount) * feeBps) / 10000).toFixed(7);
+}
+
 export function hashProof(text) {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -63,14 +79,15 @@ export class Titip {
     }
   }
 
-  async buildTx(sourcePublicKey, operations, signers) {
+  async buildTx(sourcePublicKey, operations, signers, { minTime = 0, maxTime = 0 } = {}) {
     const account = await this.server.loadAccount(sourcePublicKey);
     const builder = new TransactionBuilder(account, {
       fee: BASE_FEE,
       networkPassphrase: this.config.networkPassphrase,
+      timebounds: { minTime, maxTime },
     });
     for (const op of operations) builder.addOperation(op);
-    const tx = builder.setTimeout(180).build();
+    const tx = maxTime ? builder.build() : builder.setTimeout(180).build();
     for (const kp of signers) tx.sign(kp);
     return tx;
   }
@@ -78,17 +95,23 @@ export class Titip {
   // Buyer membuat akun escrow dan menguncinya jadi 2-dari-3.
   // Sesudah transaksi ini, kunci master akun escrow beratnya 0:
   // dana hanya bergerak dengan 2 dari {buyer, seller, arbiter}.
-  async createEscrow({ buyer, sellerPublicKey, arbiterPublicKey, amountXlm, orderId, proofSlots = 2 }) {
+  async createEscrow({ buyer, sellerPublicKey, arbiterPublicKey, amountXlm, amount, asset = Asset.native(), orderId, deadlineUnix = 0, proofSlots = 2 }) {
     const parties = [buyer.publicKey(), sellerPublicKey, arbiterPublicKey];
     if (new Set(parties).size !== 3)
       throw new Error("buyer, seller, arbiter harus tiga akun berbeda — signer duplikat meruntuhkan 2-dari-3 jadi satu orang");
     if (!orderId || Buffer.byteLength(orderId) > 64)
       throw new Error("orderId wajib ada dan maks 64 byte");
-    if (!(Number(amountXlm) > 0)) throw new Error("amountXlm harus positif");
-    // Cadangan minimum: (2 + 3 signer + 1 data order + slot bukti) x 0,5 XLM.
-    // Buyer mengunci harga + cadangan; cadangan kembali saat penutupan.
-    const reserve = (2 + 3 + 1 + proofSlots) * 0.5;
-    const locked = (Number(amountXlm) + reserve).toFixed(7);
+    const price = Number(amount ?? amountXlm);
+    if (!(price > 0)) throw new Error("amount harus positif");
+    if (deadlineUnix && deadlineUnix <= Math.floor(Date.now() / 1000))
+      throw new Error("deadline harus di masa depan");
+    // Cadangan minimum: (2 + 3 signer + data order/deadline + slot bukti
+    // + trustline bila asset bukan native) x 0,5 XLM. Buyer mengunci
+    // cadangan dalam XLM; harga dibayar dalam asset pilihan (XLM/USDC).
+    // Cadangan kembali ke buyer saat penutupan.
+    const dataEntries = deadlineUnix ? 2 : 1;
+    const reserve = (2 + 3 + dataEntries + proofSlots + (asset.isNative() ? 0 : 1)) * 0.5;
+    const locked = (asset.isNative() ? price + reserve : reserve).toFixed(7);
     const escrow = Keypair.random();
     const tx = await this.buildTx(
       buyer.publicKey(),
@@ -124,11 +147,31 @@ export class Titip {
           name: "titip:order",
           value: orderId,
         }),
+        ...(deadlineUnix
+          ? [Operation.manageData({
+              source: escrow.publicKey(),
+              name: "titip:deadline",
+              value: String(deadlineUnix),
+            })]
+          : []),
+        // Trustline dulu, baru harga USDC masuk — satu transaksi, jadi
+        // tidak ada jendela escrow setengah jadi yang bisa diserang.
+        ...(asset.isNative()
+          ? []
+          : [
+              Operation.changeTrust({ source: escrow.publicKey(), asset }),
+              Operation.payment({
+                source: buyer.publicKey(),
+                destination: escrow.publicKey(),
+                asset,
+                amount: price.toFixed(7),
+              }),
+            ]),
       ],
       [buyer, escrow],
     );
     const receipt = await this.submit(tx);
-    return { escrowPublicKey: escrow.publicKey(), lockedXlm: locked, reserveXlm: reserve, ...receipt };
+    return { escrowPublicKey: escrow.publicKey(), lockedXlm: locked, reserveXlm: reserve, price: price.toFixed(7), asset: asset.isNative() ? 'XLM' : `${asset.getCode()}:${asset.getIssuer()}`, deadlineUnix, ...receipt };
   }
 
   // Anchor bukti (resi, foto serah terima, file hasil kerja) sebagai hash.
@@ -170,40 +213,92 @@ export class Titip {
     return { digest, ...receipt };
   }
 
-  async closeOut({ escrowPublicKey, destination, mergeDestination, amountXlm, signers, allSignerPublicKeys, dataNames }) {
-    if (!amountXlm) {
-      // Bayar semua di atas cadangan minimum saat ini; merge menyapu sisanya.
-      const acct = await this.server.loadAccount(escrowPublicKey);
-      const bal = Number(acct.balances.find((b) => b.asset_type === "native").balance);
-      const reserve = (2 + acct.subentry_count) * 0.5;
-      amountXlm = (bal - reserve - 0.0001).toFixed(7);
-    }
-    const ops = [
-      Operation.payment({
-        source: escrowPublicKey,
-        destination,
-        asset: Asset.native(),
-        amount: amountXlm,
-      }),
-      Operation.setOptions({
-        source: escrowPublicKey,
-        lowThreshold: 0,
-        medThreshold: 0,
-        highThreshold: 0,
-      }),
-      ...dataNames.map((name) =>
-        Operation.manageData({ source: escrowPublicKey, name, value: null }),
-      ),
+  // Operasi penutupan dipakai release/refund/deadline-refund.
+  // Urutan disengaja: bayar harga + fee arbiter selagi threshold 2,
+  // turunkan threshold, hapus data, lepas trustline (saldo asset sudah
+  // nol), lepas signer, accountMerge menyapu cadangan XLM ke buyer.
+  closeOutOps({ escrowPublicKey, destination, mergeDestination, amount, asset, feeAmount = "0", arbiterPublicKey, allSignerPublicKeys, dataNames }) {
+    const net = (Number(amount) - Number(feeAmount)).toFixed(7);
+    if (Number(net) <= 0) throw new Error("fee arbiter memakan seluruh harga");
+    return [
+      Operation.payment({ source: escrowPublicKey, destination, asset, amount: net }),
+      ...(Number(feeAmount) > 0
+        ? [Operation.payment({ source: escrowPublicKey, destination: arbiterPublicKey, asset, amount: Number(feeAmount).toFixed(7) })]
+        : []),
+      Operation.setOptions({ source: escrowPublicKey, lowThreshold: 0, medThreshold: 0, highThreshold: 0 }),
+      ...dataNames.map((name) => Operation.manageData({ source: escrowPublicKey, name, value: null })),
+      ...(asset.isNative() ? [] : [Operation.changeTrust({ source: escrowPublicKey, asset, limit: "0" })]),
       ...allSignerPublicKeys.map((pk) =>
-        Operation.setOptions({
-          source: escrowPublicKey,
-          signer: { ed25519PublicKey: pk, weight: 0 },
-        }),
-      ),
+        Operation.setOptions({ source: escrowPublicKey, signer: { ed25519PublicKey: pk, weight: 0 } })),
       Operation.accountMerge({ source: escrowPublicKey, destination: mergeDestination || destination }),
     ];
+  }
+
+  async closeOut({ escrowPublicKey, destination, mergeDestination, amountXlm, amount, asset = Asset.native(), feeBps = 0, arbiterPublicKey, signers, allSignerPublicKeys, dataNames }) {
+    let price = amount ?? amountXlm;
+    if (!price) {
+      const acct = await this.server.loadAccount(escrowPublicKey);
+      if (asset.isNative()) {
+        const bal = Number(acct.balances.find((b) => b.asset_type === "native").balance);
+        price = (bal - (2 + acct.subentry_count) * 0.5 - 0.0001).toFixed(7);
+      } else {
+        price = acct.balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer())?.balance;
+        if (!price) throw new Error("escrow tidak memegang asset itu");
+      }
+    }
+    const feeAmount = arbiterFee(price, feeBps);
+    const ops = this.closeOutOps({ escrowPublicKey, destination, mergeDestination, amount: price, asset, feeAmount, arbiterPublicKey, allSignerPublicKeys, dataNames });
     const tx = await this.buildTx(escrowPublicKey, ops, signers);
+    const receipt = await this.submit(tx);
+    return { ...receipt, price: Number(price).toFixed(7), feeAmount, netAmount: (Number(price) - Number(feeAmount)).toFixed(7) };
+  }
+
+  // Deadline tanpa custodian: refund ditandatangani di muka oleh
+  // buyer+arbiter dengan timebounds minTime = deadline. Siapa pun bisa
+  // submit sesudah deadline; sebelum itu jaringan menolak (tx_too_early).
+  // Kalau seller kirim dan dana rilis duluan, sequence escrow terpakai
+  // dan refund pre-signed ini otomatis hangus. Syaratnya: jangan ada
+  // transaksi lain dari akun escrow sebelum deadline (bukti di-anchor
+  // di akun seller/buyer sendiri, bukan di escrow).
+  async buildDeadlineRefund({ escrowPublicKey, buyerPublicKey, arbiterPublicKey, amount, asset = Asset.native(), deadlineUnix, allSignerPublicKeys, dataNames, signers = [] }) {
+    const ops = this.closeOutOps({
+      escrowPublicKey, destination: buyerPublicKey, mergeDestination: buyerPublicKey,
+      amount, asset, feeAmount: "0", arbiterPublicKey, allSignerPublicKeys, dataNames,
+    });
+    const tx = await this.buildTx(escrowPublicKey, ops, signers, {
+      minTime: deadlineUnix, maxTime: deadlineUnix + 30 * 24 * 3600,
+    });
+    return { xdr: tx.toXDR(), deadlineUnix };
+  }
+
+  async submitXdr(xdr) {
+    const { TransactionBuilder: TB } = await import("@stellar/stellar-sdk");
+    return this.submit(TB.fromXDR(xdr, this.config.networkPassphrase));
+  }
+
+  // Trustline untuk penerima USDC (seller/arbiter/buyer).
+  async addTrustline({ account, asset }) {
+    const tx = await this.buildTx(account.publicKey(), [Operation.changeTrust({ asset })], [account]);
     return this.submit(tx);
+  }
+
+  // Testnet saja: tukar XLM friendbot jadi USDC Circle lewat DEX
+  // Stellar (path payment). Di mainnet buyer sudah pegang USDC.
+  async buyTestnetUsdc({ account, amountUsdc, sendMaxXlm = "500" }) {
+    const tx = await this.buildTx(account.publicKey(), [
+      Operation.pathPaymentStrictReceive({
+        sendAsset: Asset.native(), sendMax: sendMaxXlm,
+        destination: account.publicKey(), destAsset: USDC_TESTNET,
+        destAmount: Number(amountUsdc).toFixed(7), path: [],
+      }),
+    ], [account]);
+    return this.submit(tx);
+  }
+
+  async assetBalance(publicKey, asset) {
+    const acct = await this.server.loadAccount(publicKey);
+    if (asset.isNative()) return acct.balances.find((b) => b.asset_type === "native")?.balance ?? "0";
+    return acct.balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer())?.balance ?? "0";
   }
 
   // Rilis dana ke seller. signers = dua dari tiga pihak.

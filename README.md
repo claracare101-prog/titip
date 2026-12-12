@@ -11,13 +11,20 @@ Titip moves that exact pattern onto Stellar with no custodian: the
 buyer locks funds in a per-order escrow account that is **2-of-3
 multisig** (buyer, seller, arbiter; master key weight 0), shipping
 proof is anchored as a SHA-256 hash on-chain, and release or refund
-needs any two of the three signatures. No contract to deploy, no
+needs any two of the three signatures. Prices settle in Circle USDC
+(trustline in the same transaction that locks the escrow), the
+arbiter's 1% fee is split automatically on release, and a refund
+signed in advance with a timebound deadline returns the money on its
+own if the seller never ships — anyone can submit it after the
+deadline, the network rejects it before. No contract to deploy, no
 server holding keys, native Stellar operations only. Run it:
-`npm install && npm run demo` (creates and funds fresh testnet
-accounts, prints verifiable tx hashes). `npm test` proves a lone
-signer cannot move funds and the refund path works. Honest limits:
-testnet XLM for now (USDC = trustline, not yet done), dispute
-judgement stays human off-chain, no UI yet. Indonesian details below.
+`npm install && npm run demo` (fresh testnet accounts, verifiable tx
+hashes) or `npm run ui` for the clickable order page at
+localhost:4173. `npm test` proves a lone signer cannot move funds,
+the USDC + fee split is exact, and the deadline refund is rejected
+early and accepted after. Honest limits: testnet, dispute judgement
+stays human off-chain, demo UI holds ephemeral keys locally.
+Indonesian details below.
 
 ---
 
@@ -38,9 +45,15 @@ Titip memindahkan pola rekber yang sama ke Stellar, tanpa custodian:
   di-anchor sebagai hash SHA-256 di akun escrow. Isi bukti tetap di
   luar rantai; sidik jarinya on-chain dan bertimestamp, cukup untuk
   membuktikan urutan kejadian kalau sengketa.
-- Barang diterima: dana rilis ke seller dengan 2 tanda tangan.
-  Seller tidak kirim: dana refund ke buyer dengan 2 tanda tangan.
-  Akun escrow ditutup sekalian, cadangan minimumnya ikut tersapu —
+- Harga dalam **USDC Circle**: trustline escrow dibuat di transaksi
+  yang sama dengan penguncian dana, jadi tidak ada escrow setengah jadi.
+- Barang diterima: dana rilis ke seller dengan 2 tanda tangan, **fee
+  arbiter 1% terpotong otomatis** di transaksi yang sama.
+- Seller tidak kirim sampai deadline: **refund sudah ditandatangani
+  di muka** (buyer+arbiter, timebounds Stellar). Siapa pun bisa
+  submit sesudah deadline; sebelum itu jaringan menolaknya. Kalau
+  dana rilis duluan, refund pre-signed otomatis hangus.
+- Akun escrow ditutup sekalian, cadangan minimumnya ikut tersapu —
   tidak ada XLM nyangkut.
 
 Tidak ada smart contract yang perlu di-deploy, tidak ada server yang
@@ -61,41 +74,50 @@ demo membuat tiga akun testnet baru dan mendanainya dari friendbot.
 
 ```bash
 npm install
-npm run demo
+npm run demo   # CLI: satu order USDC penuh, tx hash tiap langkah
+npm run ui     # halaman order klik: http://localhost:4173
+npm test       # uji curi-sendiri, refund, USDC+fee, deadline
 ```
 
-Demo menjalankan satu transaksi penuh: buyer kunci 25 XLM → seller
-anchor hash resi → buyer terima barang → dana rilis ke seller,
-lalu mencetak tx hash tiap langkah.
+Demo: buyer tukar XLM testnet jadi 20 USDC Circle di DEX Stellar →
+kunci ke escrow 2-dari-3 + refund deadline pre-signed → seller anchor
+hash resi → rilis 19,8 USDC ke seller, 0,2 USDC fee arbiter.
 
 ## Bukti jalan di testnet
 
 Run 12 Des 2026, semua bisa diverifikasi publik:
 
-- Escrow dibuat + dikunci 2-dari-3:
-  https://stellar.expert/explorer/testnet/tx/b94ac04cb664f94ce77fa6acd9a9077504b9ffcceaf0e736f320f994c2fe5094
+- Buyer tukar XLM → 20 USDC Circle (DEX Stellar):
+  https://stellar.expert/explorer/testnet/tx/be0f6c7e18db637e306beee5a307ef6ede5b11dda920cbe9b2a28b757ee50f8a
+- Escrow USDC dibuat + dikunci 2-dari-3 + deadline:
+  https://stellar.expert/explorer/testnet/tx/27c167527ef21186499e8c8ba59e153195f875bd2e8ababf910611c4b9b54e58
 - Hash bukti resi ter-anchor:
-  https://stellar.expert/explorer/testnet/tx/4c242716ef9a8fc68df8e9822f0f7d29e3ca9a5aa0f03d6c882a741edce53655
-- Rilis ke seller + akun escrow ditutup:
-  https://stellar.expert/explorer/testnet/tx/fab9926e8baf6a89c2fcac808cca8232923e80859941e68288d8ba495dc35bed
-  (seller menerima tepat 25 XLM harga barang; cadangan akun kembali ke buyer)
+  https://stellar.expert/explorer/testnet/tx/726ba5c9436b53c703a5ff3f917ae4af5647029ea3729cd55b607243a60c282a
+- Rilis 19,8 USDC ke seller + fee 0,2 USDC arbiter + escrow ditutup:
+  https://stellar.expert/explorer/testnet/tx/69d9d8dbfa1099a495905638a8486b3f0f9516cd3adba84a1a94b2883046abeb
+- Refund deadline pre-signed jalan sesudah deadline (uji):
+  https://stellar.expert/explorer/testnet/tx/065c7c978d80fce6624d909b5680f31f7440b815ec4755367badf4468a2afecd
 
 ## Struktur
 
-- `src/titip.js` — library: `createEscrow`, `anchorProof`,
-  `release`, `refund`.
-- `demo.js` — demo end-to-end satu perintah di atas.
+- `src/titip.js` — library: `createEscrow` (XLM/USDC + deadline),
+  `buildDeadlineRefund`, `anchorOwnProof`, `release` (fee arbiter),
+  `refund`, `addTrustline`.
+- `demo.js` — demo CLI satu perintah. `server.js` + `public/` — UI
+  order klik. `test/` — uji testnet sungguhan.
 
 ## Batas jujur
 
-- Ini testnet dengan XLM native. USDC tinggal tambah trustline di
-  akun escrow dan ganti asset di `payment` — belum dikerjakan.
+- Ini testnet. USDC-nya USDC Circle testnet asli (issuer
+  GBBD47IF…FLA5); mainnet tinggal ganti issuer ke GA5ZSEJY…KZVN,
+  mekanismenya sama.
 - Keputusan sengketa (siapa yang benar) tetap manusiawi di luar
   rantai; Titip hanya memastikan dana tidak bisa bergerak sepihak
   dan bukti punya timestamp. Arbiter tetap perlu dipercaya soal
   penilaian, tidak lagi soal memegang uang.
-- Belum ada UI. Library + demo CLI dulu, karena yang dinilai di sini
-  mekanismenya jalan atau tidak.
+- UI demo memegang kunci sesaat di server lokal supaya alurnya bisa
+  diklik; produk aslinya tiap pihak tanda tangan dari wallet sendiri
+  (mis. Freighter), server tidak memegang kunci.
 - Cadangan minimum akun escrow (~3,5 XLM selama transaksi berjalan)
   harus ikut dikunci buyer dan kembali saat penutupan. Di mainnet
   ini biaya modal sementara yang nyata, bukan fee yang hilang.
