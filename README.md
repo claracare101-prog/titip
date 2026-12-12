@@ -58,7 +58,14 @@ early and accepted after. Honest limits: testnet only, not audited and not mainn
 dispute judgement stays human off-chain, demo UI holds ephemeral
 keys locally, and Circle as USDC issuer retains asset-level controls
 (see Batas jujur).
-CI workflow is ready at `docs/ci-workflow.yml` (offline unit tests + syntax checks, verified locally: `node test/unit.test.js` passes); it moves to `.github/workflows/ci.yml` once the pushing token carries the `workflow` scope — GitHub rejects workflow pushes without it, which is the only reason it is not live yet.
+CI: `npm run ci` runs the offline unit tests + syntax checks (verified
+passing). GitHub CodeQL default setup is enabled on this repo, so pushes
+get a real Actions run without any workflow file in the repo. The full
+test workflow is ready at `docs/ci-workflow.yml`; it moves to
+`.github/workflows/ci.yml` once the pushing token carries the `workflow`
+scope — GitHub rejects workflow pushes without it (verified 12 Dec 2026:
+remote rejected the push for exactly that reason), which is the only
+reason it is not live yet.
 
 Indonesian details below.
 

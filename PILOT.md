@@ -136,6 +136,20 @@ Judul: Rekber tapi perantaranya nggak pegang uang sendirian — pilot testnet
 > https://github.com/claracare101-prog/titip/issues/new?template=pilot.yml
 > — demo: https://claracare101-prog.github.io/titip-app/
 
+## Target outreach terverifikasi (belum dikirim, 12 Des 2026)
+
+Kanal resmi yang membuka kontak publik — kirim satu pesan kit di atas,
+tidak diulang kalau tidak dibalas, catat tanggal kirim di log:
+
+1. **Pasar DOSMOS** — marketplace akun game + jasa rekber admin,
+   kontak resmi WhatsApp/Instagram tercantum di dosmos.id/market/
+   (admin rekber mereka memang menjalankan pola yang Titip ganti).
+2. **Stellar Indonesia / Rise In** — komunitas builder Stellar
+   Indonesia (hub Jakarta/Bandung/Surabaya/Yogya/Banjarmasin);
+   jalur pilot arbiter dari builder yang sudah pegang Freighter.
+3. **Pilot call publik** — issue #1 repo ini, sudah terbuka
+   12 Des 2026, dipantau; belum ada komentar/peserta.
+
 ## Log pilot (satu-satunya sumber klaim traction)
 
 | Tanggal | Peran peserta (tanpa data pribadi) | Order | Tx hash publik | Hasil | Mau order kedua? | Kutipan (izin?) |
