@@ -6,10 +6,16 @@
   "scripts": {
     "demo": "node demo.js",
     "ui": "node server.js",
-    "test": "node test/refund.test.js && node test/usdc-deadline.test.js"
+    "test": "node test/unit.test.js && node test/refund.test.js && node test/usdc-deadline.test.js && node test/two-phase.test.js"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "stellar",
+    "escrow",
+    "rekber",
+    "usdc",
+    "multisig"
+  ],
+  "author": "Clara Care",
   "license": "MIT",
   "dependencies": {
     "@stellar/stellar-sdk": "^17.5.0"

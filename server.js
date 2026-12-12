@@ -35,6 +35,7 @@ const routes = {
   },
   // 2. Buyer kunci 20 USDC ke escrow 2-dari-3 + deadline refund pre-signed.
   async lock({ orderId = "HP-SECOND-001", deadlineMinutes = 3 } = {}) {
+    if (!s || s.step !== "siap-kunci") throw new Error("mulai demo dulu, lalu kunci sekali saja");
     const deadlineUnix = Math.floor(Date.now() / 1000) + deadlineMinutes * 60;
     const escrow = await titip.createEscrow({
       buyer: s.buyer, sellerPublicKey: s.seller.publicKey(),
@@ -48,30 +49,43 @@ const routes = {
       allSignerPublicKeys: [s.buyer.publicKey(), s.seller.publicKey(), s.arbiter.publicKey()],
       dataNames: ["titip:order", "titip:deadline"], signers: [s.buyer, s.arbiter],
     });
-    Object.assign(s, { escrow, deadlineUnix, refundXdr: preSigned.xdr, step: "terkunci" });
-    return { step: s.step, escrow, deadlineUnix, balances: await balances() };
+    Object.assign(s, { escrow, orderId, deadlineUnix, refundXdr: preSigned.xdr, step: "terkunci" });
+    return { step: s.step, escrow, deadlineUnix, refundXdr: preSigned.xdr, balances: await balances() };
   },
   // 3. Seller anchor hash resi di akunnya sendiri.
+  // Bukti lewat escrow (seller+arbiter): refund fase-1 hangus,
+  // refund fase-2 deadline-konfirmasi diterbitkan.
   async proof({ proofText = "JNE-REG-8829104471, foto paket + nomor seri" } = {}) {
-    const proof = await titip.anchorOwnProof({ account: s.seller, label: "resi", proofText });
+    if (!s || s.step !== "terkunci") throw new Error("kunci dana dulu");
+    const confirmDeadlineUnix = Math.floor(Date.now() / 1000) + 3 * 60;
+    const { proof, refundPhase2 } = await titip.confirmShipment({
+      escrowPublicKey: s.escrow.escrowPublicKey, orderId: s.orderId, proofText,
+      seller: s.seller, arbiter: s.arbiter, buyerPublicKey: s.buyer.publicKey(),
+      amount: "20", asset: USDC_TESTNET, confirmDeadlineUnix,
+      allSignerPublicKeys: [s.buyer.publicKey(), s.seller.publicKey(), s.arbiter.publicKey()],
+      dataNames: ["titip:order", "titip:deadline"],
+    });
+    s.refundXdr = titip.signXdr(refundPhase2.xdr, s.buyer);
     s.step = "terkirim";
-    return { step: s.step, proof, balances: await balances() };
+    return { step: s.step, proof, refundXdr: s.refundXdr, confirmDeadlineUnix, balances: await balances() };
   },
   // 4a. Barang sampai: rilis, seller 19,8 USDC, arbiter fee 0,2 USDC.
   async release() {
+    if (!s || !["terkunci", "terkirim"].includes(s.step)) throw new Error("belum ada escrow terkunci");
     const release = await titip.release({
       escrowPublicKey: s.escrow.escrowPublicKey, sellerPublicKey: s.seller.publicKey(),
       amount: "20", asset: USDC_TESTNET, feeBps: 100,
       arbiterPublicKey: s.arbiter.publicKey(), mergeDestination: s.buyer.publicKey(),
       signers: [s.buyer, s.seller],
       allSignerPublicKeys: [s.buyer.publicKey(), s.seller.publicKey(), s.arbiter.publicKey()],
-      dataNames: ["titip:order", "titip:deadline"],
+      dataNames: s.step === "terkirim" ? ["titip:order", "titip:deadline", "titip:resi"] : ["titip:order", "titip:deadline"],
     });
     s.step = "selesai";
     return { step: s.step, release, balances: await balances() };
   },
   // 4b. Seller kabur: sesudah deadline siapa pun submit refund pre-signed.
   async deadlineRefund() {
+    if (!s?.refundXdr) throw new Error("belum ada refund pre-signed");
     const refund = await titip.submitXdr(s.refundXdr);
     s.step = "refund";
     return { step: s.step, refund, balances: await balances() };
@@ -84,6 +98,8 @@ const server = createServer(async (req, res) => {
     res.end(type === "application/json" ? JSON.stringify(body) : body);
   };
   try {
+    if (req.url === "/sign")
+      return send(200, await readFile(new URL("./public/sign.html", import.meta.url), "utf8"), "text/html");
     if (req.url === "/" || req.url === "/index.html")
       return send(200, await readFile(new URL("./public/index.html", import.meta.url), "utf8"), "text/html");
     const name = req.url.replace("/api/", "");

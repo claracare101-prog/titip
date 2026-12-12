@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Titip — tanda tangan dari wallet sendiri</title>
+<style>body{font:16px/1.55 Georgia,serif;background:#f6f1e7;color:#26221c;margin:0}
+main{max-width:680px;margin:0 auto;padding:28px 18px}textarea{width:100%;height:130px;
+font:13px ui-monospace,monospace}button{font:600 15px Georgia,serif;background:#26221c;
+color:#f6f1e7;border:0;border-radius:4px;padding:10px 16px;cursor:pointer;margin:8px 8px 0 0}
+#hasil{white-space:pre-wrap;word-break:break-all;font:13px ui-monospace,monospace}</style></head>
+<body><main>
+<h1>Tanda tangan sendiri.</h1>
+<p>Di produk asli tidak ada server yang memegang kunci. Tiap pihak —
+buyer, seller, arbiter — menerima XDR transaksi, memeriksa isinya,
+lalu tanda tangan dari wallet sendiri (Freighter). Halaman ini
+melakukan itu: tempel XDR, tanda tangan, kirim ke Horizon testnet.</p>
+<textarea id="xdr" placeholder="Tempel XDR transaksi di sini"></textarea><br>
+<button id="tandatangan">Tanda tangan via Freighter</button>
+<button id="kirim">Kirim ke testnet</button>
+<p id="hasil"></p>
+<script>
+let signed = "";
+const hasil = document.getElementById("hasil");
+document.getElementById("tandatangan").onclick = async () => {
+  const xdr = document.getElementById("xdr").value.trim();
+  if (!window.freighterApi) { hasil.textContent =
+    "Freighter tidak terdeteksi. Pasang ekstensi Freighter, buat akun testnet, lalu muat ulang halaman ini."; return; }
+  try {
+    const r = await window.freighterApi.signTransaction(xdr, {
+      networkPassphrase: "Test SDF Network ; September 2015" });
+    signed = r.signedTxXdr || r;
+    hasil.textContent = "Sudah ditandatangani:\n" + signed;
+  } catch (e) { hasil.textContent = "Gagal: " + (e.message || e); }
+};
+document.getElementById("kirim").onclick = async () => {
+  const xdr = signed || document.getElementById("xdr").value.trim();
+  const body = new URLSearchParams({ tx: xdr });
+  const r = await fetch("https://horizon-testnet.stellar.org/transactions",
+    { method: "POST", body });
+  const data = await r.json();
+  hasil.textContent = r.ok
+    ? "Terkirim: https://stellar.expert/explorer/testnet/tx/" + data.hash
+    : "Ditolak jaringan: " + JSON.stringify(data.extras?.result_codes || data);
+};
+</script></main></body></html>

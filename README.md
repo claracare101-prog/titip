@@ -49,10 +49,16 @@ Titip memindahkan pola rekber yang sama ke Stellar, tanpa custodian:
   yang sama dengan penguncian dana, jadi tidak ada escrow setengah jadi.
 - Barang diterima: dana rilis ke seller dengan 2 tanda tangan, **fee
   arbiter 1% terpotong otomatis** di transaksi yang sama.
-- Seller tidak kirim sampai deadline: **refund sudah ditandatangani
-  di muka** (buyer+arbiter, timebounds Stellar). Siapa pun bisa
-  submit sesudah deadline; sebelum itu jaringan menolaknya. Kalau
-  dana rilis duluan, refund pre-signed otomatis hangus.
+- **Dua fase deadline.** Fase kirim: refund ditandatangani di muka
+  (buyer+arbiter, timebounds Stellar) — seller tidak kirim sampai
+  deadline, siapa pun bisa submit refund itu, sebelum deadline
+  jaringan menolaknya. Begitu seller kirim, hash bukti di-anchor
+  *lewat akun escrow* (seller+arbiter): sequence escrow naik dan
+  refund fase-1 otomatis hangus, jadi buyer tidak bisa refund barang
+  yang sudah dikirim. Fase konfirmasi: refund pre-signed kedua
+  dengan deadline baru — buyer diam saja, uang tetap kembali;
+  arbiter yang sudah memverifikasi resi bisa rilis bersama seller.
+  Hash bukti terikat order+escrow, tidak bisa dipakai ulang.
 - Akun escrow ditutup sekalian, cadangan minimumnya ikut tersapu —
   tidak ada XLM nyangkut.
 
@@ -97,11 +103,15 @@ Run 12 Des 2026, semua bisa diverifikasi publik:
   https://stellar.expert/explorer/testnet/tx/69d9d8dbfa1099a495905638a8486b3f0f9516cd3adba84a1a94b2883046abeb
 - Refund deadline pre-signed jalan sesudah deadline (uji):
   https://stellar.expert/explorer/testnet/tx/065c7c978d80fce6624d909b5680f31f7440b815ec4755367badf4468a2afecd
+- Bukti kirim lewat escrow membatalkan refund fase-1 (uji dua fase):
+  https://stellar.expert/explorer/testnet/tx/4118b92d98403618f3cab18ee02c15aa15a8abb878625fdf4b93a743c4a13edc
+  lalu refund fase-2 sesudah deadline-konfirmasi:
+  https://stellar.expert/explorer/testnet/tx/61f598b551fa217b4acc4e64273ed484b13b5f342493b0aaad666ac3c0474cbf
 
 ## Struktur
 
 - `src/titip.js` — library: `createEscrow` (XLM/USDC + deadline),
-  `buildDeadlineRefund`, `anchorOwnProof`, `release` (fee arbiter),
+  `buildDeadlineRefund`, `confirmShipment` (dua fase deadline), `release` (fee arbiter),
   `refund`, `addTrustline`.
 - `demo.js` — demo CLI satu perintah. `server.js` + `public/` — UI
   order klik. `test/` — uji testnet sungguhan.
