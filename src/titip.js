@@ -307,10 +307,10 @@ export class Titip {
   // dan refund pre-signed ini otomatis hangus. Syaratnya: jangan ada
   // transaksi lain dari akun escrow sebelum deadline (bukti di-anchor
   // di akun seller/buyer sendiri, bukan di escrow).
-  async buildDeadlineRefund({ escrowPublicKey, buyerPublicKey, arbiterPublicKey, amount, asset = Asset.native(), deadlineUnix, allSignerPublicKeys, dataNames, signers = [], sequenceOffset = 0 }) {
+  async buildDeadlineRefund({ escrowPublicKey, buyerPublicKey, arbiterPublicKey, amount, asset = Asset.native(), deadlineUnix, allSignerPublicKeys, dataNames, signers = [], sequenceOffset = 0, mergeDestination }) {
     dataNames = [...new Set([...(dataNames ?? []), ...await this.escrowDataNames(escrowPublicKey)])];
     const ops = this.closeOutOps({
-      escrowPublicKey, destination: buyerPublicKey, mergeDestination: buyerPublicKey,
+      escrowPublicKey, destination: buyerPublicKey, mergeDestination: mergeDestination || buyerPublicKey,
       amount, asset, feeAmount: "0", arbiterPublicKey, allSignerPublicKeys, dataNames,
     });
     const tx = await this.buildTx(escrowPublicKey, ops, signers, {
@@ -332,7 +332,7 @@ export class Titip {
   //     dan menghanguskan auto-release ini.
   // Deadline adalah default ekonomi, bukan penegakan mutlak: dua dari
   // tiga pihak selalu bisa bergerak kapan pun (itu arti 2-dari-3).
-  async buildTwoPhaseDefaults({ escrowPublicKey, buyerPublicKey, sellerPublicKey, arbiterPublicKey, amount, asset = Asset.native(), feeBps = 100, shipDeadlineUnix, confirmDeadlineUnix, allSignerPublicKeys, dataNames, signers = [] }) {
+  async buildTwoPhaseDefaults({ escrowPublicKey, buyerPublicKey, sellerPublicKey, arbiterPublicKey, amount, asset = Asset.native(), feeBps = 100, shipDeadlineUnix, confirmDeadlineUnix, allSignerPublicKeys, dataNames, signers = [], mergeDestination }) {
     if (!(confirmDeadlineUnix > shipDeadlineUnix))
       throw new Error("deadline konfirmasi harus sesudah deadline kirim");
     if (shipDeadlineUnix <= Math.floor(Date.now() / 1000))
@@ -340,11 +340,11 @@ export class Titip {
     dataNames = [...new Set([...(dataNames ?? []), ...await this.escrowDataNames(escrowPublicKey)])];
     const phase1Refund = await this.buildDeadlineRefund({
       escrowPublicKey, buyerPublicKey, arbiterPublicKey, amount, asset,
-      deadlineUnix: shipDeadlineUnix, allSignerPublicKeys, dataNames, signers,
+      deadlineUnix: shipDeadlineUnix, allSignerPublicKeys, dataNames, signers, mergeDestination,
     });
     const feeAmount = arbiterFee(amount, feeBps);
     const ops = this.closeOutOps({
-      escrowPublicKey, destination: sellerPublicKey, mergeDestination: buyerPublicKey,
+      escrowPublicKey, destination: sellerPublicKey, mergeDestination: mergeDestination || buyerPublicKey,
       amount, asset, feeAmount, arbiterPublicKey, allSignerPublicKeys,
       dataNames: [...dataNames, "titip:resi"],
     });

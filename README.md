@@ -141,8 +141,41 @@ Run 12 Des 2026, semua bisa diverifikasi publik:
   auto-release sesudah deadline konfirmasi, seller 19,8 + fee 0,2:
   https://stellar.expert/explorer/testnet/tx/5a8819631a2ce658910096d20059b19bd8b101d502649727ee08c4e134862850
 
+## Sponsored reserves + flow atomik + app tiga pihak
+
+Cadangan escrow tidak lagi dikunci buyer: arbiter mensponsori
+cadangan akun escrow (CAP-33), buyer hanya membayar harga —
+terbukti buyer lockup 0,00013 XLM (fee jaringan) vs 5,01 XLM,
+arbiter sponsoring 9 subentry selama order dan 0 sesudah tutup:
+https://stellar.expert/explorer/testnet/tx/0c076a9315f25662d138c71372977a6938c65c138ccddf79bdc0ea99ee4606b5
+rilis 19,8/0,2 USDC:
+https://stellar.expert/explorer/testnet/tx/ad43496a5804b7b3982675be5773f02b445586bd8339b6228b66f725ee541034
+
+Flow atomik (`openOrder` di `src/sponsored.js`, satu core dengan
+`src/titip.js`): escrow dibuat kosong -> dua default pre-signed
+buyer+arbiter dibangun dan diverifikasi (2 tanda tangan, sequence
+berurutan, jendela + tujuan benar) -> baru buyer mendanai harga.
+Arbiter menolak sign default = buyer belum keluar uang. Terbukti
+end-to-end 12 Des: buat escrow kosong
+https://stellar.expert/explorer/testnet/tx/43a0bb0cb29f944eb3ef7b871743fef3ecbf2777652d1d3ec8297c922a0f97ff
+funding sesudah default lengkap
+https://stellar.expert/explorer/testnet/tx/f3ad7cae4f41c0efe6f0063cd7d1967234bd0d1954d83588ad4284c20df4faae
+bukti kirim
+https://stellar.expert/explorer/testnet/tx/c5e1ede098c0838295b55ebe834bd68ecd4d9f3d83dfe921cc29399ccc74e36b
+auto-release fase-2, seller 19,8 / arbiter 0,2, sponsoring 9->0:
+https://stellar.expert/explorer/testnet/tx/2504e9cfc2787994a0296fabe4d034e99d3675fc5f94c9696416e68bc77acb6a
+Uji: `npm run test:sponsored`.
+
+App tiga pihak live (tanpa server, tiap pihak sign Freighter
+sendiri, link sign per pihak berisi XDR+peran, decode menampilkan
+threshold + peringatan signer asing/preauth):
+https://claracare101-prog.github.io/titip-app/ — sumber di `app/`.
+Video demo Inggris 84 detik: `demo-en.mp4`. Pilot: `TRACTION.md`
+(jujur: belum ada pengguna eksternal, kit outreach siap).
+
 ## Struktur
 
+- `src/sponsored.js` — sponsored reserves CAP-33 + `openOrder` atomik.
 - `src/titip.js` — library: `createEscrow` (XLM/USDC + deadline),
   `buildTwoPhaseDefaults` (refund + auto-release pre-signed saat kunci), `disputeSplit`,
   `confirmShipment`, `release` (fee arbiter), `refund`, `addTrustline`,
@@ -172,7 +205,6 @@ Run 12 Des 2026, semua bisa diverifikasi publik:
   diklik; produk aslinya tiap pihak tanda tangan dari wallet sendiri
   lewat halaman `/sign` (Freighter + decode XDR sebelum sign), server
   tidak memegang kunci.
-- Cadangan minimum akun escrow (5,01 XLM untuk USDC+deadline+terms+resi:
-  10 subentry × 0,5 XLM + buffer fee) harus ikut dikunci buyer dan kembali
-  utuh saat penutupan. Di mainnet ini biaya modal sementara yang
-  nyata, bukan fee yang hilang.
+- Cadangan minimum escrow disponsori arbiter (CAP-33, di atas);
+  jalur v1 tanpa sponsor tetap ada untuk arbiter tanpa XLM, di sana
+  buyer mengunci 5,01 XLM dan kembali utuh saat penutupan.

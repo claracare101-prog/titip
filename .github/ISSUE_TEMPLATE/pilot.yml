@@ -1,0 +1,21 @@
+name: Pilot Titip
+description: Daftar pilot testnet sebagai buyer, seller, atau arbiter/rekber
+title: "Pilot Titip: "
+labels: [pilot]
+body:
+  - type: dropdown
+    id: peran
+    attributes:
+      label: Peran
+      options: [Arbiter/rekber komunitas, Seller, Buyer]
+    validations: { required: true }
+  - type: textarea
+    id: komunitas
+    attributes:
+      label: Komunitas/grup tempat kamu biasa rekber
+      placeholder: Nama grup/forum (tanpa data pribadi)
+  - type: textarea
+    id: order
+    attributes:
+      label: Order pertama yang mau dicoba (testnet, gratis)
+      placeholder: Mis. jual akun game / HP second, nilai kira-kira

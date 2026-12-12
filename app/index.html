@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Titip — rekber tanpa perantara pegang uang</title>
+<style>
+:root{--kertas:#f6f1e7;--tinta:#26221c;--merah:#b3402a;--hijau:#2e6b4f;--garis:#d8cdb8}
+*{box-sizing:border-box}body{margin:0;background:var(--kertas);color:var(--tinta);
+font:16px/1.55 Georgia,serif}main{max-width:760px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:46px;margin:0;letter-spacing:-1px}h1 span{color:var(--merah)}
+.sub{font-style:italic;color:#5c5546;margin:4px 0 20px}
+.nota{background:#fffdf7;border:1px solid var(--garis);border-radius:4px;
+padding:18px 20px;box-shadow:0 2px 0 var(--garis);margin:16px 0}
+label{display:block;margin:10px 0 2px;font-size:14px}
+input,textarea,select{width:100%;padding:8px;font:14px ui-monospace,monospace;
+border:1px solid var(--garis);border-radius:4px;background:#fff}
+button{font:600 15px Georgia,serif;background:var(--tinta);color:var(--kertas);
+border:0;border-radius:4px;padding:10px 16px;cursor:pointer;margin:10px 8px 0 0}
+button.alt{background:var(--hijau)}button.bahaya{background:var(--merah)}
+pre{white-space:pre-wrap;word-break:break-all;font:13px ui-monospace,monospace;
+background:#fff;border:1px solid var(--garis);padding:12px;border-radius:4px}
+.harga{display:flex;justify-content:space-between;border-bottom:1px dashed var(--garis);padding:6px 0}
+small{color:#5c5546}.ok{color:var(--hijau);font-weight:700}.err{color:var(--merah);font-weight:700}
+</style></head><body><main>
+<h1>Titip<span>.</span></h1>
+<p class="sub">Rekber jual-beli online, tapi perantaranya tidak pernah memegang
+uangnya. Dana terkunci 2-dari-3 di Stellar — buyer, seller, arbiter.
+Cadangan akun escrow disponsori arbiter, jadi buyer hanya membayar harga
+barang. Tidak ada server, tidak ada yang memegang kunci siapa pun:
+tiap pihak tanda tangan dari wallet Freighter sendiri.</p>
+
+<section class="nota"><h2>1. Wallet kamu</h2>
+<button id="connect">Hubungkan Freighter (testnet)</button>
+<pre id="wallet">Belum terhubung. Butuh ekstensi Freighter, jaringan testnet,
+akun terdanai friendbot + trustline USDC Circle testnet.</pre></section>
+
+<section class="nota"><h2>2. Buat order (buyer)</h2>
+<label>Alamat seller (G…)<input id="seller"></label>
+<label>Alamat arbiter/rekber (G…) — dia mensponsori cadangan + ambil fee 1%
+<input id="arbiter"></label>
+<label>Harga (USDC)<input id="amount" value="20"></label>
+<label>Deskripsi barang<input id="desc" value="HP second, kirim antar kota"></label>
+<label>Deadline kirim (jam dari sekarang)<input id="shipH" value="72"></label>
+<label>Deadline konfirmasi sesudah kirim (jam)<input id="confH" value="72"></label>
+<button id="create">Buat XDR escrow tersponsori</button>
+<p><small>XDR yang muncul sudah ditandatangani kunci escrow sesaat
+(master-nya dimatikan di transaksi yang sama). Kirim link order ke
+arbiter untuk co-sign, lalu buyer tanda tangan terakhir + kirim.
+Atau tempel XDR apa pun di panel 3.</small></p>
+<pre id="orderOut">—</pre></section>
+
+<section class="nota"><h2>3. Periksa, tanda tangan, kirim XDR</h2>
+<label>XDR transaksi<textarea id="xdr" rows="5"></textarea></label>
+<button id="decode">Periksa isi</button>
+<button id="sign" class="alt">Tanda tangan via Freighter</button>
+<button id="submit" class="bahaya">Kirim ke testnet</button>
+<button id="nextLink">Buat link sign pihak berikutnya</button>
+<pre id="xdrOut">Selalu periksa isi sebelum tanda tangan. Halaman ini
+tidak pernah melihat kunci siapa pun.</pre></section>
+
+<section class="nota"><h2>4. Order berjalan</h2>
+<label>Alamat escrow (G…)<input id="escrow"></label>
+<label>Order ID<input id="orderId"></label>
+<button id="status">Cek status on-chain</button>
+<button id="defaults">Buyer+arbiter: buat dua default pre-signed</button>
+<label>Bukti kirim (resi/foto — yang on-chain hanya hash-nya)
+<input id="proofText" placeholder="JNE-REG-…"></label>
+<button id="proof">Seller+arbiter: anchor bukti kirim</button>
+<button id="fund">Buyer: danai harga (sesudah default lengkap)</button>
+<button id="release">Rilis ke seller (2 tanda tangan)</button>
+<pre id="runOut">Default fase-1: seller tidak kirim sampai deadline →
+refund ke buyer, siapa pun bisa submit. Fase-2: buyer diam sesudah
+kirim → auto-release ke seller. Keduanya ditandatangani buyer+arbiter
+saat dana dikunci.</pre></section>
+
+<section class="nota"><h2>Kenapa ini beda dari rekber manual</h2>
+<div class="harga"><span>Perantara kabur bawa uang</span><b>mustahil sendirian — 2-dari-3</b></div>
+<div class="harga"><span>Buyer kunci cadangan 5 XLM</span><b>tidak — disponsori arbiter</b></div>
+<div class="harga"><span>Fee rekber</span><b>1%, terpotong otomatis saat rilis</b></div>
+<div class="harga"><span>Seller tidak kirim / buyer diam</span><b>default pre-signed jalan sendiri</b></div>
+<div class="harga"><span>Bukti kirim</span><b>hash bertimestamp on-chain</b></div>
+<p><small>Testnet. Arbiter tetap dipercaya soal penilaian sengketa,
+tidak lagi soal memegang uang. Buyer wajib memilih arbiter sendiri —
+jangan terima arbiter pilihan seller (kolusi 2 pihak tidak
+diselesaikan multisig). Kode + bukti tx:
+<a href="https://github.com/claracare101-prog/titip">github.com/claracare101-prog/titip</a>.
+Mau jadi arbiter pilot / coba order pertama? Buka issue:
+<a href="https://github.com/claracare101-prog/titip/issues/new?title=Pilot%20Titip&body=Saya%20mau%20coba%20jadi%20buyer%2Fseller%2Farbiter%20pilot.">daftar pilot</a>.</small></p>
+</section>
+<script type="module">
+import * as S from "https://esm.sh/@stellar/stellar-sdk@17.5.0";
+const HORIZON="https://horizon-testnet.stellar.org";
+const PASSPHRASE=S.Networks.TESTNET;
+const USDC=new S.Asset("USDC","GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5");
+const server=new S.Horizon.Server(HORIZON);
+const $=id=>document.getElementById(id);
+let me="";
+const toStroops=a=>{const[w,f=""]=String(a).split(".");
+  if(!/^\d+$/.test(w)||!/^\d{0,7}$/.test(f))throw new Error("nominal tidak valid: "+a);
+  return BigInt(w)*10000000n+BigInt(f.padEnd(7,"0"))};
+const fromStroops=v=>`${v/10000000n}.${String(v%10000000n).padStart(7,"0")}`;
+const feeOf=amount=>fromStroops(toStroops(amount)*100n/10000n);
+const b64u=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const unb64u=t=>JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,"+").replace(/_/g,"/")))));
+function signLink(role,action,xdr){return location.origin+location.pathname+
+  "#sign="+b64u({order,xdr,role,action})}
+const out=(id,t)=>{$(id).textContent=t};
+async function freighter(){const a=window.freighterApi||window.freighter;
+  if(!a)throw new Error("Freighter tidak terdeteksi — pasang ekstensi, muat ulang.");return a}
+$("connect").onclick=async()=>{try{const api=await freighter();
+  const r=api.requestAccess?await api.requestAccess():await api.getAddress();
+  me=r.address||r;let net="";
+  if(api.getNetwork){const n=await api.getNetwork();
+    net="\nJaringan: "+(n.network||n)+((n.networkPassphrase&&n.networkPassphrase!==PASSPHRASE)
+      ?" — BUKAN testnet, ganti dulu!":" (testnet)")}
+  out("wallet","Terhubung: "+me+net)}catch(e){out("wallet","Gagal: "+e.message)}};
+const hash=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
+async function build(source,ops,{minTime=0,maxTime=0,seqOffset=0}={}){
+  const loaded=await server.loadAccount(source);
+  const acct=seqOffset?new S.Account(source,
+    (BigInt(loaded.sequenceNumber())+BigInt(seqOffset)).toString()):loaded;
+  const b=new S.TransactionBuilder(acct,{fee:S.BASE_FEE,
+    networkPassphrase:PASSPHRASE,timebounds:{minTime,maxTime}});
+  ops.forEach(op=>b.addOperation(op));
+  return maxTime?b.build():b.setTimeout(180).build()}
+let order=null;
+$("create").onclick=async()=>{try{
+  if(!me)throw new Error("hubungkan wallet dulu (kamu buyer)");
+  const seller=$("seller").value.trim(),arbiter=$("arbiter").value.trim();
+  const amount=fromStroops(toStroops($("amount").value.trim())),desc=$("desc").value.trim();
+  if(new Set([me,seller,arbiter]).size!==3)throw new Error("buyer/seller/arbiter harus berbeda");
+  const now=Math.floor(Date.now()/1000);
+  const shipDl=now+Number($("shipH").value)*3600;
+  const confDl=shipDl+Number($("confH").value)*3600;
+  const orderId="TITIP-"+now.toString(36).toUpperCase();
+  const escrow=S.Keypair.random(),E=escrow.publicKey();
+  const terms=(await hash([orderId,amount,"USDC",100,shipDl,confDl,desc].join("|"))).slice(0,64);
+  const ops=[
+    S.Operation.beginSponsoringFutureReserves({source:arbiter,sponsoredId:E}),
+    S.Operation.createAccount({source:me,destination:E,startingBalance:"0"}),
+    ...[me,seller,arbiter].map(pk=>S.Operation.setOptions({source:E,
+      signer:{ed25519PublicKey:pk,weight:1}})),
+    S.Operation.setOptions({source:E,masterWeight:0,lowThreshold:2,medThreshold:2,highThreshold:2}),
+    S.Operation.manageData({source:E,name:"titip:order",value:orderId}),
+    S.Operation.manageData({source:E,name:"titip:terms",value:terms}),
+    S.Operation.manageData({source:E,name:"titip:deadline",value:String(shipDl)}),
+    S.Operation.changeTrust({source:E,asset:USDC}),
+    S.Operation.endSponsoringFutureReserves({source:E}),
+    S.Operation.payment({source:arbiter,destination:E,asset:S.Asset.native(),amount:"0.1"})];
+  // ATOMIK: harga TIDAK dibayar di tx ini. Escrow lahir kosong,
+  // default buyer+arbiter ditandatangani dulu, baru buyer mendanai.
+  const tx=await build(me,ops);tx.sign(escrow);
+  order={orderId,buyer:me,seller,arbiter,amount,escrow:E,shipDl,confDl,desc};
+  $("escrow").value=E;$("orderId").value=orderId;$("xdr").value=tx.toXDR();
+  const link=location.origin+location.pathname+"#"+btoa(JSON.stringify(order));
+  out("orderOut","Order "+orderId+"\nEscrow: "+E+"\nLink order:\n"+link+
+    "\n\nFLOW ATOMIK: (1) arbiter co-sign tx buat-escrow KOSONG ini: "+
+    signLink("arbiter","buat escrow kosong",tx.toXDR())+
+    "\n(2) buyer sign + kirim. (3) buyer+arbiter sign dua default (panel 4). "+
+    "(4) BARU buyer mendanai "+amount+" USDC. Arbiter menolak sign default = "+
+    "buyer belum keluar uang sepeser pun.");
+}catch(e){out("orderOut","Gagal: "+e.message)}};
+// Muat order dari link
+if(location.hash.length>10){try{order=JSON.parse(atob(location.hash.slice(1)));
+  $("escrow").value=order.escrow;$("orderId").value=order.orderId;
+  $("seller").value=order.seller;$("arbiter").value=order.arbiter;
+  $("amount").value=order.amount;$("desc").value=order.desc||"";
+  out("orderOut","Order dimuat dari link: "+order.orderId+"\nBuyer "+order.buyer+
+    "\nSeller "+order.seller+"\nArbiter "+order.arbiter+"\nHarga "+order.amount+
+    " USDC\nEscrow "+order.escrow)}catch{}}
+$("decode").onclick=()=>{try{
+  const tx=S.TransactionBuilder.fromXDR($("xdr").value.trim(),PASSPHRASE);
+  const lines=["Sumber: "+tx.source,"Sequence: "+tx.sequence,
+    "Tanda tangan: "+tx.signatures.length];
+  if(tx.timeBounds)lines.push("Jendela: "+new Date(tx.timeBounds.minTime*1000).toISOString()+
+    " s/d "+new Date(tx.timeBounds.maxTime*1000).toISOString());
+  tx.operations.forEach((op,i)=>lines.push((i+1)+". "+op.type+" src="+(op.source||tx.source)+
+    (op.destination?" -> "+op.destination:"")+(op.amount?" "+op.amount:"")+
+    (op.asset?" "+(op.asset.isNative()?"XLM":op.asset.getCode()):"")+
+    (op.sponsoredId?" sponsored="+op.sponsoredId:"")+
+    (op.signer?" signer="+(op.signer.ed25519PublicKey||op.signer.preAuthTx||op.signer.hashX||"?")+" w="+op.signer.weight:"")+
+    (op.masterWeight!==undefined?" masterWeight="+op.masterWeight:"")+
+    (op.lowThreshold!==undefined?" threshold="+op.lowThreshold+"/"+op.medThreshold+"/"+op.highThreshold:"")+
+    (op.name?" data="+op.name:"")));
+  if(order){const known=new Set([order.buyer,order.seller,order.arbiter,order.escrow]);
+    tx.operations.forEach(op=>{const k=op.signer?.ed25519PublicKey;
+      if(k&&op.signer.weight>0&&!known.has(k))
+        lines.push("PERINGATAN: signer asing "+k+" — bukan buyer/seller/arbiter/escrow order ini!");
+      if(op.signer&&(op.signer.preAuthTx||op.signer.hashX))
+        lines.push("PERINGATAN: signer preauth/hashX (jalur blind-sign) — jangan tanda tangan.")});
+    tx.operations.forEach(op=>{if(op.destination&&op.amount&&
+      ![order.buyer,order.seller,order.arbiter,order.escrow].includes(op.destination))
+      lines.push("PERINGATAN: pembayaran ke alamat di luar order: "+op.destination)})}
+  out("xdrOut",lines.join("\n"))}catch(e){out("xdrOut","Tidak bisa decode: "+e.message)}};
+$("sign").onclick=async()=>{try{const api=await freighter();if(!me)await $("connect").onclick();
+  const r=await api.signTransaction($("xdr").value.trim(),{networkPassphrase:PASSPHRASE,address:me});
+  $("xdr").value=r.signedTxXdr||r;
+  out("xdrOut","Ditandatangani "+me+". Kirim sekarang, atau teruskan XDR ini ke pihak berikutnya.");
+}catch(e){out("xdrOut","Gagal sign: "+e.message)}};
+$("submit").onclick=async()=>{try{
+  const tx=S.TransactionBuilder.fromXDR($("xdr").value.trim(),PASSPHRASE);
+  const r=await server.submitTransaction(tx);
+  out("xdrOut","Terkirim: https://stellar.expert/explorer/testnet/tx/"+r.hash);
+}catch(e){out("xdrOut","Ditolak: "+JSON.stringify(e?.response?.data?.extras?.result_codes||e.message))}};
+async function escrowState(){const E=$("escrow").value.trim();
+  const a=await server.loadAccount(E);
+  return {E,a,data:Object.keys(a.data_attr||{}),
+    usdc:a.balances.find(b=>b.asset_code==="USDC")?.balance||"0",
+    xlm:a.balances.find(b=>b.asset_type==="native")?.balance||"0"}}
+$("status").onclick=async()=>{try{const s=await escrowState();
+  out("runOut","Escrow "+s.E+"\nSaldo: "+s.usdc+" USDC, "+s.xlm+" XLM (buffer fee)"+
+    "\nSubentry: "+s.a.subentry_count+" (disponsori: "+s.a.num_sponsored+")"+
+    "\nData: "+s.data.join(", ")+
+    "\nSigner: "+s.a.signers.map(x=>x.key.slice(0,8)+"… w"+x.weight).join(", ")+
+    "\nThreshold: "+JSON.stringify(s.a.thresholds));
+}catch(e){out("runOut","Escrow belum ada / gagal: "+e.message)}};
+function closeOps(o,destination,fee,dataNames){
+  const net=fromStroops(toStroops(o.amount)-toStroops(fee));
+  return [S.Operation.payment({source:o.escrow,destination,asset:USDC,amount:net}),
+    ...(toStroops(fee)>0n?[S.Operation.payment({source:o.escrow,destination:o.arbiter,asset:USDC,amount:fee})]:[]),
+    S.Operation.setOptions({source:o.escrow,lowThreshold:0,medThreshold:0,highThreshold:0}),
+    ...dataNames.map(name=>S.Operation.manageData({source:o.escrow,name,value:null})),
+    S.Operation.changeTrust({source:o.escrow,asset:USDC,limit:"0"}),
+    ...[o.buyer,o.seller,o.arbiter].map(pk=>S.Operation.setOptions({source:o.escrow,
+      signer:{ed25519PublicKey:pk,weight:0}})),
+    S.Operation.accountMerge({source:o.escrow,destination:o.arbiter})]}
+$("defaults").onclick=async()=>{try{if(!order)throw new Error("muat/buat order dulu");
+  const s=await escrowState();const fee=feeOf(order.amount);
+  const t1=await build(order.escrow,closeOps(order,order.buyer,"0",s.data),
+    {minTime:order.shipDl,maxTime:order.shipDl+30*86400});
+  const t2=await build(order.escrow,closeOps(order,order.seller,fee,[...s.data,"titip:resi"]),
+    {minTime:order.confDl,maxTime:order.confDl+30*86400,seqOffset:1});
+  out("runOut","Fase-1 refund — link sign arbiter:\n"+signLink("arbiter","default fase-1 refund",t1.toXDR())+
+    "\n\nFase-2 auto-release — link sign arbiter:\n"+signLink("arbiter","default fase-2 auto-release",t2.toXDR())+
+    "\n\nSesudah arbiter sign, dia buat link sign buyer dari panel 3. "+
+    "Dua default lengkap di tangan buyer = baru klik Danai harga.");
+}catch(e){out("runOut","Gagal: "+e.message)}};
+$("proof").onclick=async()=>{try{if(!order)throw new Error("muat/buat order dulu");
+  const digest=(await hash(order.orderId+"|"+order.escrow+"|"+$("proofText").value)).slice(0,64);
+  const tx=await build(order.escrow,[
+    S.Operation.beginSponsoringFutureReserves({source:order.arbiter,sponsoredId:order.escrow}),
+    S.Operation.manageData({source:order.escrow,name:"titip:resi",value:digest}),
+    S.Operation.endSponsoringFutureReserves({source:order.escrow})]);
+  $("xdr").value=tx.toXDR();
+  out("runOut","XDR bukti di panel 3 — seller+arbiter sign, lalu kirim. "+
+    "Sequence escrow naik: refund fase-1 hangus, auto-release fase-2 berlaku.");
+}catch(e){out("runOut","Gagal: "+e.message)}};
+$("release").onclick=async()=>{try{if(!order)throw new Error("muat/buat order dulu");
+  const s=await escrowState();const fee=feeOf(order.amount);
+  const tx=await build(order.escrow,closeOps(order,order.seller,fee,s.data));
+  $("xdr").value=tx.toXDR();
+  out("runOut","XDR rilis di panel 3 — dua dari tiga pihak sign, lalu kirim. "+
+    "Seller terima "+fromStroops(toStroops(order.amount)-toStroops(fee))+" USDC, arbiter fee "+fee+".");
+}catch(e){out("runOut","Gagal: "+e.message)}};
+$("fund").onclick=async()=>{try{if(!order)throw new Error("muat/buat order dulu");
+  const tx=await build(order.buyer,[S.Operation.payment({source:order.buyer,
+    destination:order.escrow,asset:USDC,amount:order.amount})]);
+  $("xdr").value=tx.toXDR();
+  out("runOut","XDR dana harga di panel 3 — buyer sign + kirim. Link sign buyer:\n"+
+    signLink("buyer","danai harga "+order.amount+" USDC",tx.toXDR())+
+    "\nHanya danai sesudah dua default lengkap ditandatangani buyer+arbiter.");
+}catch(e){out("runOut","Gagal: "+e.message)}};
+$("nextLink").onclick=()=>{try{const xdr=$("xdr").value.trim();
+  if(!xdr)throw new Error("panel XDR kosong");
+  out("xdrOut","Link sign pihak berikutnya (kirim ke yang harus sign):\n"+
+    signLink("pihak berikutnya","tanda tangan XDR ini",xdr));
+}catch(e){out("xdrOut","Gagal: "+e.message)}};
+// Muat link sign per pihak: #sign=<payload> — XDR + peran langsung terisi,
+// penerima tinggal periksa isi lalu sign dari wallet sendiri.
+if(location.hash.startsWith("#sign=")){try{
+  const pay=unb64u(location.hash.slice(6));order=pay.order;
+  if(order){$("escrow").value=order.escrow;$("orderId").value=order.orderId;
+    $("seller").value=order.seller;$("arbiter").value=order.arbiter;
+    $("amount").value=order.amount;$("desc").value=order.desc||""}
+  $("xdr").value=pay.xdr;
+  out("xdrOut","Kamu diminta sign sebagai: "+pay.role+" — "+pay.action+
+    "\nOrder "+(order?order.orderId:"?")+" harga "+(order?order.amount:"?")+
+    " USDC. Klik Periksa isi dulu, cocokkan alamat tujuan + threshold, "+
+    "baru Tanda tangan via Freighter.");
+  document.getElementById("xdr").scrollIntoView();
+}catch(e){out("xdrOut","Link sign rusak: "+e.message)}}
+</script></main></body></html>
