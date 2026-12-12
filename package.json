@@ -1,0 +1,16 @@
+{
+  "name": "titip",
+  "version": "0.1.0",
+  "description": "Rekber escrow 2-of-3 multisig on Stellar for SEA online buying/selling",
+  "main": "index.js",
+  "scripts": {
+    "demo": "node demo.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "type": "module"
+}
