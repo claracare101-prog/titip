@@ -20,21 +20,82 @@ pre{white-space:pre-wrap;word-break:break-all;font:13px ui-monospace,monospace;
 background:#fff;border:1px solid var(--garis);padding:12px;border-radius:4px}
 .harga{display:flex;justify-content:space-between;border-bottom:1px dashed var(--garis);padding:6px 0}
 small{color:#5c5546}.ok{color:var(--hijau);font-weight:700}.err{color:var(--merah);font-weight:700}
+.badge{display:inline-block;border:1px solid var(--merah);color:var(--merah);
+border-radius:20px;padding:1px 10px;font:600 12px Georgia,serif;vertical-align:2px}
+.badge.on{border-color:var(--hijau);color:var(--hijau)}
+ol.steps{margin:8px 0;padding-left:22px}ol.steps li{margin:6px 0}
+.st{font-weight:700}.st.done{color:var(--hijau)}
+table.cost{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+table.cost th,table.cost td{border-bottom:1px dashed var(--garis);padding:6px 4px;text-align:right}
+table.cost th:first-child,table.cost td:first-child{text-align:left}
+.chk{display:block;margin:6px 0;font-size:15px}.chk input{width:auto;margin-right:8px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:560px){main{padding:18px 12px 48px}h1{font-size:34px}
+button{display:block;width:100%;margin:10px 0 0;padding:13px 16px;min-height:48px}
+.nota{padding:14px}pre{font-size:12px}.harga{flex-direction:column}
+table.cost{font-size:12.5px}input,textarea,select{font-size:16px;padding:10px}}
 </style></head><body><main>
 <h1>Titip<span>.</span></h1>
 <p class="sub">Indonesian rekber escrow where the middleman never holds the money alone: funds lock 2-of-3 on Stellar testnet (buyer, seller, arbiter; any two colluding can still move funds, so the buyer must choose the arbiter), the arbiter sponsors the account reserve so the buyer pays the price plus a small network fee, both deadline defaults are pre-signed before funding and must be submitted by someone after their deadline, and every party signs from their own Freighter wallet. Pilot asset: testnet USDC, issuer GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5 — no monetary value.</p>
 
 <p><button id="lang">EN / ID</button> <a href="guided.html">Guided demo (no wallet)</a> · <a href="demo.html">Watch the 84-second demo</a> · <a href="https://github.com/claracare101-prog/titip">Code + on-chain proof</a></p>
 <p><img src="flow.gif" alt="Titip order flow: create, co-sign defaults, fund, proof, release" style="max-width:100%;border:1px solid var(--garis);border-radius:4px"></p>
-<section class="nota"><h2>1. Your wallet</h2>
-<button id="connect">Connect Freighter (testnet)</button>
-<button id="friendbot">1) Fund with friendbot</button>
-<button id="trust">2) Trustline USDC</button>
-<button id="buyUsdc">3) Buy 20 testnet USDC (DEX)</button>
-<pre id="wallet">Not connected. You need the Freighter extension on testnet, a
-friendbot-funded account and a testnet USDC trustline (issuer
-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5). Never enter a secret key
-on this page; never send mainnet funds for the pilot.</pre></section>
+<section class="nota"><h2>1. Get testnet USDC — free ramp <span class="badge on">works today, Rp0</span></h2>
+<p>No card, no rupiah, no real money: testnet USDC has no monetary value.
+Four steps, about two minutes. Steps 2–3 build a transaction in panel 3 —
+inspect it there, sign in Freighter, submit, then come back and refresh.</p>
+<ol class="steps">
+<li><span class="st" id="st0">○</span> Install Freighter, switch it to <b>Testnet</b>, connect.
+<button id="connect">Connect Freighter (testnet)</button></li>
+<li><span class="st" id="st1">○</span> Friendbot sends free testnet XLM (the gas money).
+<button id="friendbot">Fund with friendbot (free)</button></li>
+<li><span class="st" id="st2">○</span> Add a trustline so your wallet may hold testnet USDC
+(issuer GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5).
+<button id="trust">Add USDC trustline</button></li>
+<li><span class="st" id="st3">○</span> Swap some testnet XLM for 20 testnet USDC on Stellar's built-in DEX.
+<button id="buyUsdc">Buy 20 testnet USDC (DEX)</button></li>
+</ol>
+<button id="refresh" class="alt">Refresh my balances</button>
+<pre id="wallet">Not connected yet. Never enter a secret key on this page,
+and never send mainnet funds for this pilot — testnet only.</pre>
+<p><small>Proven end-to-end 13 Dec 2026 with a fresh account: friendbot →
+trustline → DEX buy, 20.0000000 USDC received.
+<a href="https://github.com/claracare101-prog/titip/blob/master/docs/ramp-testnet-evidence.json">Tx hashes</a>.</small></p></section>
+
+<section class="nota"><h2>Rupiah in / out — honest status <span class="badge">mainnet ramp: NOT connected</span></h2>
+<p id="rampSum">Today there is <b>no way to pay rupiah (QRIS, bank, e-wallet)
+into Titip</b>, and no partner agreement behind this page. Zero external
+users so far. Anyone claiming otherwise is not us.</p>
+<p>The only routes we would ever use, all through licensed Indonesian
+providers — none is connected yet:</p>
+<ol class="steps">
+<li><b>User-side conversion at an OJK-licensed crypto trader (PAKD)</b> —
+buyer buys USDC there, withdraws to their own Freighter; seller reverses.
+Checked 12 Dec 2026 (Indodax, Tokocrypto, Pintu, Reku, Pluang): all list
+USDC/XLM, but <b>none publicly proves USDC deposit/withdrawal on the
+Stellar network</b> — the network list sits behind login. USDC on another
+chain cannot fund a Titip escrow.</li>
+<li><b>BI-licensed payment provider (PJP) for QRIS/VA/e-wallet + a PAKD
+for IDR⇄USDC</b> — client rupiah would sit in the partner's regulated
+accounts, never Titip's.</li>
+<li><b>A Stellar anchor (SEP-24/31) with IDR support</b> and verifiable
+Indonesian licensing — we have not identified one.</li>
+</ol>
+<p><b>What it would cost, all-in</b> (modelled, not a quote — full method in
+<a href="https://github.com/claracare101-prog/titip/blob/master/COSTS-IDR.md">COSTS-IDR.md</a>).
+Titip's 1% arbiter fee plus two conversions, spreads and flat bank fees
+means <b>manual rekber is cheaper at every size below</b>; Titip only
+reaches ~1% for people who already hold Stellar USDC, where the pitch is
+custody, not price. QRIS itself costs merchants 0–0.7% MDR (Bank
+Indonesia) before any rekber fee.</p>
+<table class="cost"><tr><th>Order</th><th>Manual rekber 1%</th>
+<th>Titip + IDR ramp (hypothetical)</th></tr>
+<tr><td>Rp300,000</td><td>Rp3,000 (1.00%)</td><td>Rp17,228 (5.74%)</td></tr>
+<tr><td>Rp1,000,000</td><td>Rp10,000 (1.00%)</td><td>Rp30,209 (3.02%)</td></tr>
+<tr><td>Rp5,000,000</td><td>Rp50,000 (1.00%)</td><td>Rp104,385 (2.09%)</td></tr></table>
+<p><small>Until a licensed route is signed and measured, Titip stays
+testnet-only. Gates:
+<a href="https://github.com/claracare101-prog/titip/blob/master/MAINNET.md">MAINNET.md</a>.</small></p></section>
 
 <section class="nota"><h2>2. Create an order (buyer)</h2>
 <label>Seller address (G…)<input id="seller"></label>
@@ -54,7 +115,11 @@ Or paste any XDR into panel 3.</small></p>
 <section class="nota"><h2>3. Inspect, sign, submit XDR</h2>
 <label>Transaction XDR<textarea id="xdr" rows="5"></textarea></label>
 <button id="decode">Inspect contents</button>
-<button id="sign" class="alt">Sign with Freighter</button>
+<p><b>Before you sign, tick all three:</b></p>
+<label class="chk"><input type="checkbox" class="preSign"> I clicked Inspect and read every operation.</label>
+<label class="chk"><input type="checkbox" class="preSign"> Every destination address is one I expect (buyer / seller / arbiter / escrow of this order) — no foreign signer, no blind pre-auth.</label>
+<label class="chk"><input type="checkbox" class="preSign"> Freighter is on <b>Testnet</b> and this is the account I mean to sign with.</label>
+<button id="sign" class="alt" disabled>Sign with Freighter</button>
 <button id="submit" class="bahaya">Submit to testnet</button>
 <button id="nextLink">Make signing link for the next party</button>
 <pre id="xdrOut">Always inspect the contents before signing. This page never asks
@@ -115,6 +180,33 @@ const unb64u=t=>JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,"+").re
 function signLink(role,action,xdr){return location.origin+location.pathname+
   "#sign="+b64u({order,xdr,role,action})}
 const out=(id,t)=>{$(id).textContent=t};
+function humanize(e){const m=String(e?.message||e);
+ const codes=JSON.stringify(e?.response?.data?.extras?.result_codes||"");
+ if(/Freighter not detected/i.test(m))return "Freighter isn't installed or isn't visible to this page. Install the Freighter extension, reload, and try again.";
+ if(/declin|reject|denied|cancel/i.test(m))return "You declined in Freighter — nothing was signed or sent. Try again when ready.";
+ if(/op_no_trust/.test(codes))return "Your wallet can't hold USDC yet — do step 3 (trustline) first, sign and submit it, then retry.";
+ if(/op_underfunded|tx_insufficient_balance/.test(codes))return "Not enough balance for this. On testnet, tap Friendbot again or buy less USDC.";
+ if(/tx_bad_seq/.test(codes))return "This transaction is stale (the account sequence moved). Rebuild it from its panel and sign the fresh one.";
+ if(/tx_too_late|tx_too_early/.test(codes))return "Outside its time window — too early or expired. Check the deadline, then rebuild if needed.";
+ if(/Failed to fetch|NetworkError|load failed/i.test(m))return "Network hiccup reaching Stellar testnet. Check your connection and retry — nothing was sent.";
+ if(/not found|404/i.test(m))return "That account doesn't exist on testnet yet — fund it with Friendbot first (step 2).";
+ return m}
+async function refreshWallet(){if(!me)return;
+ try{const a=await server.loadAccount(me);
+  const xlm=a.balances.find(b=>b.asset_type==="native")?.balance||"0";
+  const usdc=a.balances.find(b=>b.asset_code==="USDC");
+  const mark=(id,done)=>{const el=$(id);el.textContent=done?"✓":"○";el.className="st"+(done?" done":"")};
+  mark("st0",true);mark("st1",parseFloat(xlm)>0);mark("st2",!!usdc);
+  mark("st3",!!usdc&&parseFloat(usdc.balance)>0);
+  out("wallet","Connected: "+me+"\nXLM (testnet): "+xlm+
+   "\nUSDC (testnet): "+(usdc?usdc.balance:"no trustline yet — step 3")+
+   (usdc&&parseFloat(usdc.balance)>0?"\nReady: you can create or fund an order below.":""));
+ }catch(e){out("wallet","Connected: "+me+"\n"+humanize(e))}}
+$("refresh").onclick=refreshWallet;
+const preSign=()=>[...document.querySelectorAll(".preSign")];
+const gateSign=()=>{$("sign").disabled=!preSign().every(c=>c.checked)};
+preSign().forEach(c=>c.onchange=gateSign);
+$("xdr").addEventListener("input",()=>{preSign().forEach(c=>c.checked=false);gateSign()});
 async function freighter(){const a=window.freighterApi||window.freighter;
   if(!a)throw new Error("Freighter not detected — install the extension and reload.");return a}
 let en=true;$("lang").onclick=()=>{en=!en;
@@ -127,7 +219,7 @@ $("connect").onclick=async()=>{try{const api=await freighter();
   if(api.getNetwork){const n=await api.getNetwork();
     net="\nNetwork: "+(n.network||n)+((n.networkPassphrase&&n.networkPassphrase!==PASSPHRASE)
       ?" — NOT testnet, switch first!":" (testnet)")}
-  out("wallet","Connected: "+me+net)}catch(e){out("wallet","Failed: "+e.message)}};
+  out("wallet","Connected: "+me+net);refreshWallet()}catch(e){out("wallet",humanize(e))}};
 const hash=async t=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",
   new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,"0")).join("");
 async function build(source,ops,{minTime=0,maxTime=0,seqOffset=0}={}){
@@ -166,7 +258,7 @@ $("create").onclick=async()=>{try{
   // default buyer+arbiter ditandatangani dulu, baru buyer mendanai.
   const tx=await build(me,ops);tx.sign(escrow);
   order={orderId,buyer:me,seller,arbiter,amount,escrow:E,shipDl,confDl,desc};
-  $("escrow").value=E;$("orderId").value=orderId;$("xdr").value=tx.toXDR();
+  $("escrow").value=E;$("orderId").value=orderId;$("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   const link=location.origin+location.pathname+"#"+btoa(JSON.stringify(order));
   out("orderOut","Order "+orderId+"\nEscrow: "+E+"\nOrder link:\n"+link+
     "\n\nATOMIC FLOW: (1) arbiter co-signs this EMPTY-escrow creation tx: "+
@@ -174,7 +266,7 @@ $("create").onclick=async()=>{try{
     "\n(2) buyer signs + submits. (3) buyer+arbiter sign both defaults (panel 4). "+
     "(4) ONLY THEN the buyer funds "+amount+" USDC. If the arbiter refuses to sign the defaults, "+
     "the buyer has not parted with a cent.");
-}catch(e){out("orderOut","Failed: "+e.message)}};
+}catch(e){out("orderOut",humanize(e))}};
 // Muat order dari link
 if(location.hash.length>10){try{order=JSON.parse(atob(location.hash.slice(1)));
   $("escrow").value=order.escrow;$("orderId").value=order.orderId;
@@ -206,17 +298,17 @@ $("decode").onclick=()=>{try{
     tx.operations.forEach(op=>{if(op.destination&&op.amount&&
       ![order.buyer,order.seller,order.arbiter,order.escrow].includes(op.destination))
       lines.push("WARNING: payment to an address outside the order: "+op.destination)})}
-  out("xdrOut",lines.join("\n"))}catch(e){out("xdrOut","Cannot decode: "+e.message)}};
+  out("xdrOut",lines.join("\n"))}catch(e){out("xdrOut","That doesn't look like a valid transaction XDR — paste the whole text, no spaces cut off. ("+e.message+")")}};
 $("sign").onclick=async()=>{try{const api=await freighter();if(!me)await $("connect").onclick();
   const r=await api.signTransaction($("xdr").value.trim(),{networkPassphrase:PASSPHRASE,address:me});
   $("xdr").value=r.signedTxXdr||r;
   out("xdrOut","Signed by "+me+". Submit now, or pass this XDR to the next party.");
-}catch(e){out("xdrOut","Signing failed: "+e.message)}};
+}catch(e){out("xdrOut",humanize(e))}};
 $("submit").onclick=async()=>{try{
   const tx=S.TransactionBuilder.fromXDR($("xdr").value.trim(),PASSPHRASE);
   const r=await server.submitTransaction(tx);
   out("xdrOut","Submitted: https://stellar.expert/explorer/testnet/tx/"+r.hash);
-}catch(e){out("xdrOut","Rejected: "+JSON.stringify(e?.response?.data?.extras?.result_codes||e.message))}};
+}catch(e){out("xdrOut","Stellar rejected it: "+humanize(e))}};
 async function escrowState(){const E=$("escrow").value.trim();
   const a=await server.loadAccount(E);
   return {E,a,data:Object.keys(a.data_attr||{}),
@@ -249,24 +341,24 @@ $("defaults").onclick=async()=>{try{if(!order)throw new Error("load or create an
     "\n\nPhase-2 auto-release — arbiter signing link:\n"+signLink("arbiter","phase-2 auto-release default",t2.toXDR())+
     "\n\nAfter the arbiter signs, they make the buyer's signing link from panel 3. "+
     "Both complete defaults in the buyer's hands = only then click Fund the price.");
-}catch(e){out("runOut","Failed: "+e.message)}};
+}catch(e){out("runOut",humanize(e))}};
 $("proof").onclick=async()=>{try{if(!order)throw new Error("load or create an order first");
   const digest=(await hash(order.orderId+"|"+order.escrow+"|"+$("proofText").value)).slice(0,64);
   const tx=await build(order.escrow,[
     S.Operation.beginSponsoringFutureReserves({source:order.arbiter,sponsoredId:order.escrow}),
     S.Operation.manageData({source:order.escrow,name:"titip:resi",value:digest}),
     S.Operation.endSponsoringFutureReserves({source:order.escrow})]);
-  $("xdr").value=tx.toXDR();
+  $("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   out("runOut","Proof XDR is in panel 3 — seller+arbiter sign, then submit. "+
     "The escrow, sequence advances: the phase-1 refund is void, phase-2 auto-release stands.");
-}catch(e){out("runOut","Failed: "+e.message)}};
+}catch(e){out("runOut",humanize(e))}};
 $("release").onclick=async()=>{try{if(!order)throw new Error("load or create an order first");
   const s=await escrowState();const fee=feeOf(order.amount);
   const tx=await build(order.escrow,closeOps(order,order.seller,fee,s.data));
-  $("xdr").value=tx.toXDR();
+  $("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   out("runOut","Release XDR is in panel 3 — any two of three sign, then submit. "+
     "Seller receives "+fromStroops(toStroops(order.amount)-toStroops(fee))+". Arbiter fee "+fee+".");
-}catch(e){out("runOut","Failed: "+e.message)}};
+}catch(e){out("runOut",humanize(e))}};
 $("fund").onclick=async()=>{try{if(!order)throw new Error("load or create an order first");
   // Gerbang pra-funding: escrow on-chain + dua default lengkap dicek
   // dulu. Race seller+arbiter sebelum funding harus ketahuan di sini.
@@ -316,7 +408,7 @@ $("fund").onclick=async()=>{try{if(!order)throw new Error("load or create an ord
   chk($("def2").value,order.seller,order.confDl,seq+2n,"Default fase-2",feeOf(order.amount));
   const tx=await build(order.buyer,[S.Operation.payment({source:order.buyer,
     destination:order.escrow,asset:USDC,amount:order.amount})]);
-  $("xdr").value=tx.toXDR();
+  $("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   out("runOut","Pre-funding verification GREEN: signers/threshold intact, no proof yet, "+
     "both defaults complete + sequences match on-chain.\nPrice-funding XDR is in panel 3 — buyer signs + submits. Buyer signing link:\n"+
     signLink("buyer","fund the price "+order.amount+" USDC",tx.toXDR()));
@@ -324,10 +416,10 @@ $("fund").onclick=async()=>{try{if(!order)throw new Error("load or create an ord
 $("refund").onclick=async()=>{try{if(!order)throw new Error("load or create an order first");
   const st=await escrowState();
   const tx=await build(order.escrow,closeOps(order,order.buyer,"0",st.data));
-  $("xdr").value=tx.toXDR();
+  $("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   out("runOut","Refund XDR is in panel 3 — any two of three sign. Link:\n"+
     signLink("next party","refund to buyer",tx.toXDR()));
-}catch(e){out("runOut","Failed: "+e.message)}};
+}catch(e){out("runOut",humanize(e))}};
 $("dispute").onclick=async()=>{try{if(!order)throw new Error("load or create an order first");
   const st=await escrowState();const fee=feeOf(order.amount);
   const net=toStroops(order.amount)-toStroops(fee);
@@ -342,12 +434,12 @@ $("dispute").onclick=async()=>{try{if(!order)throw new Error("load or create an 
     S.Operation.changeTrust({source:order.escrow,asset:USDC,limit:"0"}),
     ...[order.buyer,order.seller,order.arbiter].map(pk=>S.Operation.setOptions({source:order.escrow,signer:{ed25519PublicKey:pk,weight:0}})),
     S.Operation.accountMerge({source:order.escrow,destination:order.arbiter})];
-  const tx=await build(order.escrow,ops);$("xdr").value=tx.toXDR();
+  const tx=await build(order.escrow,ops);$("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   out("runOut","Dispute XDR is in panel 3: seller "+fromStroops(toSeller)+
     " / buyer "+fromStroops(toBuyer)+" / arbiter fee "+fee+
     " USDC. Arbiter + one party sign BEFORE the confirmation deadline. Link:\n"+
     signLink("arbiter","dispute split",tx.toXDR()));
-}catch(e){out("runOut","Failed: "+e.message)}};
+}catch(e){out("runOut",humanize(e))}};
 $("cancelEmpty").onclick=async()=>{try{if(!order)throw new Error("load or create an order first");
   const st=await escrowState();
   if(toStroops(st.usdc)>0n)throw new Error("escrow already funded — use refund/dispute, not cancel-empty");
@@ -356,30 +448,30 @@ $("cancelEmpty").onclick=async()=>{try{if(!order)throw new Error("load or create
     S.Operation.changeTrust({source:order.escrow,asset:USDC,limit:"0"}),
     ...[order.buyer,order.seller,order.arbiter].map(pk=>S.Operation.setOptions({source:order.escrow,signer:{ed25519PublicKey:pk,weight:0}})),
     S.Operation.accountMerge({source:order.escrow,destination:order.arbiter})];
-  const tx=await build(order.escrow,ops);$("xdr").value=tx.toXDR();
+  const tx=await build(order.escrow,ops);$("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   out("runOut","Cancel-empty XDR is in panel 3 — two parties sign, the sponsored reserve returns to the arbiter.");
-}catch(e){out("runOut","Failed: "+e.message)}};
+}catch(e){out("runOut",humanize(e))}};
 $("friendbot").onclick=async()=>{try{if(!me)throw new Error("connect your wallet first");
   const r=await fetch("https://friendbot.stellar.org?addr="+me);
-  out("wallet","Friendbot: "+(r.ok?"testnet account funded":"failed "+r.status)+" "+me);
-}catch(e){out("wallet","Failed: "+e.message)}};
+  out("wallet",r.ok?"Friendbot sent free testnet XLM to "+me:"Friendbot said no (HTTP "+r.status+") — usually this account was already funded; tap Refresh my balances.");if(r.ok)refreshWallet();
+}catch(e){out("wallet",humanize(e))}};
 $("trust").onclick=async()=>{try{if(!me)throw new Error("connect your wallet first");
   const tx=await build(me,[S.Operation.changeTrust({asset:USDC})]);
-  $("xdr").value=tx.toXDR();
+  $("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   out("wallet","USDC trustline XDR is in panel 3 — sign + submit from your wallet.");
-}catch(e){out("wallet","Failed: "+e.message)}};
+}catch(e){out("wallet",humanize(e))}};
 $("buyUsdc").onclick=async()=>{try{if(!me)throw new Error("connect your wallet first");
   const tx=await build(me,[S.Operation.pathPaymentStrictReceive({
     sendAsset:S.Asset.native(),sendMax:"500",destination:me,
     destAsset:USDC,destAmount:"20.0000000",path:[]})]);
-  $("xdr").value=tx.toXDR();
+  $("xdr").value=tx.toXDR();$("xdr").dispatchEvent(new Event("input"));
   out("wallet","Buy-20-testnet-USDC XDR is in panel 3 — sign + submit (trustline first).");
-}catch(e){out("wallet","Failed: "+e.message)}};
+}catch(e){out("wallet",humanize(e))}};
 $("nextLink").onclick=()=>{try{const xdr=$("xdr").value.trim();
   if(!xdr)throw new Error("XDR panel is empty");
   out("xdrOut","Link sign next party (send to whoever must sign):\n"+
     signLink("next party","sign this XDR",xdr));
-}catch(e){out("xdrOut","Failed: "+e.message)}};
+}catch(e){out("xdrOut",humanize(e))}};
 // Muat link sign per pihak: #sign=<payload> — XDR + peran langsung terisi,
 // penerima tinggal periksa isi lalu sign dari wallet sendiri.
 if(location.hash.startsWith("#sign=")){try{
@@ -387,7 +479,7 @@ if(location.hash.startsWith("#sign=")){try{
   if(order){$("escrow").value=order.escrow;$("orderId").value=order.orderId;
     $("seller").value=order.seller;$("arbiter").value=order.arbiter;
     $("amount").value=order.amount;$("desc").value=order.desc||""}
-  $("xdr").value=pay.xdr;
+  $("xdr").value=pay.xdr;$("xdr").dispatchEvent(new Event("input"));
   out("xdrOut","You are asked to sign as: "+pay.role+" — "+pay.action+
     "\nOrder "+(order?order.orderId:"?")+" price "+(order?order.amount:"?")+
     " USDC. Klik Inspect contents dulu, cocokkan alamat tujuan + threshold, "+

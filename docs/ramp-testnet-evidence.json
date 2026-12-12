@@ -1,0 +1,26 @@
+{
+ "date": "2026-12-12T17:02:23.919Z",
+ "account": "GANDZ7LTD3XJSHGC6YBDAJHNUPZ5H5OHII2C53TU4JC5ECD7ZEPINXYY",
+ "steps": {
+  "friendbot": {
+   "http": 200,
+   "ok": true
+  },
+  "trustline": {
+   "tx": "6850d5789f69cad111abc9186501f5a671050dc828a6aaadfca2ca303c0dc0e3"
+  },
+  "dexBuy20USDC": {
+   "tx": "7bf09b0999eb216cb2d7e999bdb72bb0be3bef7fd5a01b016fab1dc54352f77b"
+  }
+ },
+ "balances": [
+  {
+   "asset": "USDC",
+   "balance": "20.0000000"
+  },
+  {
+   "asset": "XLM",
+   "balance": "9991.6224080"
+  }
+ ]
+}
