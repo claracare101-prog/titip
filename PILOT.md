@@ -1,7 +1,13 @@
 # Titip — pilot testnet (runbook, tanpa dana nyata)
 
-Status jujur per 12 Des 2026: **belum ada pengguna eksternal dan belum
-ada order pilot dari pihak luar.** Pilot call publik dibuka 12 Des 2026: https://github.com/claracare101-prog/titip/issues/1 File ini adalah jalur pilot yang siap
+Status jujur per 13 Des 2026 00:03 WIB: **belum ada pengguna eksternal
+dan belum ada order pilot dari pihak luar (0 peserta).** Pilot call
+publik dibuka 12 Des 2026:
+https://github.com/claracare101-prog/titip/issues/1 — dicek ulang
+13 Des 00:03 WIB: masih terbuka, hanya 1 komentar owner sendiri,
+0 reaksi. Satu post tambahan di Discussions repo sendiri:
+https://github.com/claracare101-prog/titip/discussions/2 (0 komentar,
+0 reaksi saat dicatat). File ini adalah jalur pilot yang siap
 dijalankan, bukan bukti traction. Traction hanya boleh diklaim dari
 baris terisi di tabel log bawah, dengan tx hash publik + izin kutip
 dari pesertanya.
@@ -156,11 +162,17 @@ tidak diulang kalau tidak dibalas, catat tanggal kirim di log:
 |---|---|---|
 | 12 Des 2026 23:43 | X @Meganxyz_ standalone via IFTTT, pilot call + link demo + issue #1, jujur testnet/tanpa uang nyata | IFTTT run_id `4fb23b89102d47d1828b655f48626257` success; activity event `12fc48e0f8494bb89a4255f0de30de08`. URL tweet tidak dikembalikan IFTTT |
 | 12 Des 2026 23:44 | Komentar update issue #1 (sebelumnya 0 balasan) | https://github.com/claracare101-prog/titip/issues/1#issuecomment-7655812268 |
+| 13 Des 2026 00:02 | GitHub Discussions repo sendiri diaktifkan, satu post pilot call (General) | https://github.com/claracare101-prog/titip/discussions/2 |
+| 13 Des 2026 00:03 | Cek ulang live: issue #1 OPEN, 1 komentar owner, 0 reaksi; repo 0 stars/0 forks/0 watchers; diskusi #2 0 komentar/0 reaksi; app+demo+guided HTTP 200; peserta eksternal tetap 0 | https://github.com/claracare101-prog/titip/issues/1 ; https://github.com/claracare101-prog/titip/discussions/2 |
 
 Ditolak 12 Des 2026: issue promosi di repo Stellar Indonesia/resmi
 (tidak ada forum diskusi pilot yang pantas = spam), dan kanal Clara
 Care Threads/Instagram/Facebook (brand persona, audiens salah).
-Detail + teks post: `TRACTION.md`.
+Dinilai lagi 13 Des 2026: Stellar org Discussions (topiknya
+masalah/ide proyek Stellar, bukan rekrut pilot), Stellar Exchange
+(Q&A), Reddit r/Stellar (tidak ada rute posting tanpa login pemilik
+akun di sesi ini), dev.to/Hashnode (tidak ditemukan akun Clara),
+Discord/login X langsung (dilarang). Detail: `TRACTION.md`.
 
 ## Log pilot (satu-satunya sumber klaim traction)
 

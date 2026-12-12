@@ -1,8 +1,12 @@
 # Titip — traction kit (jujur, tanpa angka karangan)
 
-Status 12 Des 2026: produk live di
-https://claracare101-prog.github.io/titip-app/ (testnet), belum ada
-pengguna eksternal. Outreach pertama terkirim 12 Des 2026: pilot call publik https://github.com/claracare101-prog/titip/issues/1 (belum ada balasan/pilot selesai saat dicatat).
+Status 13 Des 2026 00:03 WIB: produk live di
+https://claracare101-prog.github.io/titip-app/ (testnet), masih **0
+peserta/pengguna eksternal**. Pilot call publik
+https://github.com/claracare101-prog/titip/issues/1 dan satu post
+Discussions repo sendiri
+https://github.com/claracare101-prog/titip/discussions/2 belum
+mendapat balasan eksternal saat dicatat.
 
 ## Log outreach nyata
 
@@ -12,11 +16,34 @@ pengguna eksternal. Outreach pertama terkirim 12 Des 2026: pilot call publik htt
 | 12 Des 2026 23:43 WIB | X @Meganxyz_ standalone via IFTTT (`post_new_tweet`, akun terhubung Meganxyz_) | "Rekber tapi perantaranya nggak pegang uang sendirian. Itu Titip: escrow 2-dari-3 di Stellar testnet (buyer, seller, arbiter). Cari 3 admin rekber buat pilot gratis 15 menit, tanpa uang nyata." + link demo + link issue #1 | IFTTT run_id `4fb23b89102d47d1828b655f48626257`, status success, activity feed event `12fc48e0f8494bb89a4255f0de30de08` 12 Des 23:43 Asia/Jakarta. URL tweet tidak dikembalikan IFTTT dan belum terindeks saat dicatat — jangan karang URL/status ID |
 | 12 Des 2026 23:44 WIB | Komentar issue #1 | Update: pilot call diposting di X, status tetap 0 peserta eksternal | https://github.com/claracare101-prog/titip/issues/1#issuecomment-7655812268 |
 | 12 Des 2026 23:54 WIB | Cek live GitHub API publik + HTTP app | Repo publik: 0 stars, 0 forks, 0 watchers/subscribers, 1 open issue (hanya #1); issue #1 terbuka, 1 komentar (owner sendiri 23:44 WIB), 0 reaksi, 0 komentar/peserta eksternal; app + demo HTTP 200 | https://github.com/claracare101-prog/titip/issues/1 ; https://claracare101-prog.github.io/titip-app/ ; https://claracare101-prog.github.io/titip-app/demo.html |
+| 13 Des 2026 00:02 WIB | GitHub Discussions repo sendiri (baru diaktifkan, kategori General), satu post pilot call | Cari 3 admin rekber/arbiter, pilot testnet gratis 15 menit, status jujur 0 peserta eksternal, link guided demo + app + runbook + template daftar + issue #1 | https://github.com/claracare101-prog/titip/discussions/2 (dibuat 2026-12-12T17:02:54Z) |
+| 13 Des 2026 00:03 WIB | Cek ulang live GitHub API/GraphQL + HTTP | Issue #1 masih OPEN, 1 komentar (owner sendiri 12 Des 23:44 WIB), 0 reaksi, updatedAt tidak berubah sejak komentar owner; repo 0 stars, 0 forks, 0 watchers; Discussions aktif, 1 diskusi (#2), 0 komentar, 0 reaksi; app + demo + guided HTTP 200. **Peserta eksternal tetap 0** | https://github.com/claracare101-prog/titip/issues/1 ; https://github.com/claracare101-prog/titip/discussions/2 ; https://claracare101-prog.github.io/titip-app/ ; https://claracare101-prog.github.io/titip-app/demo.html ; https://claracare101-prog.github.io/titip-app/guided.html |
 
 Kanal yang dinilai dan DITOLAK 12 Des 2026:
 - Repo/komunitas Stellar Indonesia di GitHub (`salvazka/workshop-Blockdev-Stellar-Indonesia` terakhir update Okt 2025, `kailopay/kailo-web` situs marketing, repo resmi `stellar/*` untuk protokol/SDK/dokumentasi): tidak ada tempat diskusi publik yang pantas untuk rekrut pilot; membuka issue promosi di repo orang = spam.
 - Threads/Instagram/Facebook Clara Care: kanal konten persona Clara, audiensnya bukan admin rekber/builder; post escrow di sana merusak konsistensi brand dan tidak menjangkau arbiter. Tidak dipakai.
 - DM massal, spam grup, login X/Discord langsung, bot: dilarang, tidak dilakukan.
+
+Kanal tambahan yang dinilai 13 Des 2026:
+- **Dipakai: GitHub Discussions repo sendiri** — kanal milik kita,
+  satu post saja (baris log di atas), bukan traction sampai ada
+  balasan/peserta eksternal nyata.
+- Stellar org Discussions (`github.com/orgs/stellar/discussions`):
+  menurut CONTRIBUTING Stellar, tempatnya masalah/ide soal proyek
+  Stellar sendiri — rekrut pilot produk kita di sana di luar topik.
+  Tidak dipakai.
+- Stellar Exchange: situs Q&A, bukan tempat showcase/rekrut pilot.
+  Tidak dipakai.
+- Reddit r/Stellar: stellar.org/community memang menyebutnya tempat
+  berbagi yang sedang dibangun, tapi tidak ada rute posting yang
+  tersedia di sesi ini tanpa langkah login pemilik akun. Tidak
+  dicoba, tidak diklaim.
+- dev.to / Hashnode: tidak ditemukan akun Clara di catatan lokal
+  maupun pencarian publik 13 Des 2026. Membuat akun baru hanya untuk
+  satu post promosi tidak dilakukan.
+- Discord Stellar dan login X langsung: dilarang di aturan kerja
+  kami; X sudah dipakai sekali via IFTTT 12 Des 23:43 WIB.
+
 Traction yang diklaim di submit hanya yang terbukti: deploy publik,
 tx testnet publik, repo publik. Di bawah ini saluran pilot yang siap
 dieksekusi, bukan hasil. Runbook + log pilot: `PILOT.md`.
